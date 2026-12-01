@@ -1,0 +1,139 @@
+use assert2::{assert, check};
+use cargo_playbook_domain::{Finding, Limits, Rule, check};
+
+fn order_findings(text: &str) -> Vec<Finding> {
+    check(text, Limits::DEFAULT)
+}
+
+#[test]
+fn a_type_declared_below_its_first_use_is_reported() {
+    let text = "pub struct Invoice;\n\nimpl Invoice {\n    \
+                pub fn total(&self) -> Result<u64, TotalError> {\n        \
+                Err(TotalError)\n    }\n}\n\npub struct TotalError;\n";
+
+    let findings = order_findings(text);
+
+    assert!(
+        findings
+            == [Finding {
+                line: 9,
+                rule: Rule::ItemOrder,
+                message: "TotalError is declared below its first use at line 4"
+                    .to_owned(),
+            }]
+    );
+}
+
+#[test]
+fn an_impl_apart_from_its_type_is_reported() {
+    let text = "pub struct Invoice;\n\npub struct Line;\n\nimpl Invoice {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(
+        findings
+            == [Finding {
+                line: 5,
+                rule: Rule::ItemOrder,
+                message: "impl Invoice is not right after its type (line 1): \
+                          line 3 stands between"
+                    .to_owned(),
+            }]
+    );
+}
+
+#[test]
+fn an_impl_after_other_impls_of_its_type_follows_it() {
+    let text = "struct Invoice;\n\
+                impl std::fmt::Display for Invoice {\n    \
+                fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        \
+                f.write_str(\"invoice\")\n    }\n}\n\
+                impl Invoice {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn types_that_use_each_other_may_come_in_either_order() {
+    let text = "struct Tree {\n    root: Option<Box<Node>>,\n}\n\
+                struct Node {\n    tree: Box<Tree>,\n}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_helper_below_its_caller_is_reported() {
+    let text = "fn caller() {\n    helper();\n}\n\nfn helper() {}\n";
+
+    let findings = order_findings(text);
+
+    check!(let [Finding { line: 5, rule: Rule::ItemOrder, .. }] = findings.as_slice());
+}
+
+#[test]
+fn a_helper_used_by_an_impl_may_stand_below_it() {
+    let text = "struct Sum;\nimpl Sum {\n    fn total() -> u8 {\n        \
+                helper()\n    }\n}\nfn helper() -> u8 {\n    1\n}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_method_call_or_a_field_named_like_a_helper_is_not_a_use() {
+    let text = "struct Totals {\n    helper: u8,\n}\n\
+                fn caller(totals: &Totals) -> u8 {\n    \
+                let copy = Totals { helper: 1 };\n    \
+                totals.helper() + copy.helper\n}\n\
+                fn helper() {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_path_through_another_type_is_not_a_use() {
+    let text = "enum Category {\n    First,\n}\n\
+                fn pick() -> Category {\n    Category::Detail\n}\n\
+                struct Detail;\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn names_in_comments_and_strings_are_not_uses() {
+    let text = "/// Calls helper.\nfn caller() -> &'static str {\n    \
+                // helper\n    \"helper\"\n}\n\nfn helper() {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn the_item_order_marker_exempts_the_file() {
+    let text = "fn caller() {\n    helper();\n}\n\
+                // item-order: kept as written\nfn helper() {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn items_of_the_test_module_are_not_ordered() {
+    let text = "fn helper() {}\n#[cfg(test)]\nmod tests {\n    \
+                fn caller() {\n        late();\n    }\n    fn late() {}\n}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}

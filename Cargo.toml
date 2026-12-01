@@ -1,0 +1,186 @@
+[package]
+name = "cargo-playbook"
+version = "0.1.0"
+edition = "2024"
+description = "Checks the shape of Rust source files: file size, the items a file exports, and the order of items"
+license = "MIT"
+repository = "https://github.com/niktimf/cargo-playbook"
+readme = "README.md"
+keywords = ["cargo", "lint", "subcommand"]
+categories = ["development-tools::cargo-plugins"]
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "cargo-playbook"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+cargo-playbook-domain = { path = "domain" }
+clap = { version = "4.6.10", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+toml = "1.2.3"
+
+[dev-dependencies]
+assert2.workspace = true
+tempfile = "3.27.0"
+
+[workspace]
+members = [".", "domain"]
+resolver = "3"
+
+[workspace.dependencies]
+anyhow = "1.0.105"
+assert2 = "0.4.1"
+
+[workspace.package]
+# Application crates are not published. cargo-deny relies on this to skip
+# license checks and versionless path dependencies of workspace crates.
+publish = false
+
+[workspace.metadata.rust-playbook]
+# The rust-playbook hook runs cargo fmt, clippy and the tests before an agent
+# finishes. These checks execute build scripts, procedural macros and tests of
+# the workspace, so the hook runs them only where this key is set.
+hooks = true
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "warn"
+missing_debug_implementations = "warn"
+# Imports and paths: no import that the prelude or another import already
+# brings, no full path to a name that is imported, no cast to the type the
+# value already has, and a visible `'_` where a type path borrows.
+redundant_imports = "warn"
+unused_qualifications = "warn"
+trivial_casts = "warn"
+elided_lifetimes_in_paths = "warn"
+# `pub` marks only what leaves the crate; what other files of the crate use
+# is `pub(crate)`. Reading a file then shows its API to the crate and to
+# other crates apart.
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+# The opposite of `unreachable_pub` (rust lints above): it asks for `pub`
+# instead of `pub(crate)` inside a private module.
+redundant_pub_crate = "allow"
+cognitive_complexity = "warn"
+# `#[must_use]` belongs on library APIs, not on every application function.
+must_use_candidate = "allow"
+# `# Errors` on every public fallible function turns into boilerplate in
+# applications; the error enum documents its variants, and a function
+# documents conditions the type does not show (rust-application-architecture,
+# card "Документация").
+missing_errors_doc = "allow"
+
+# Panic paths. clippy.toml exempts tests. A panic that guards a local
+# invariant is marked `#[expect(clippy::expect_used, reason = "...")]` with
+# the reason the branch cannot happen.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+panic_in_result_fn = "warn"
+todo = "warn"
+unimplemented = "warn"
+unreachable = "warn"
+dbg_macro = "warn"
+
+# Errors are handled or propagated with their source, never dropped.
+map_err_ignore = "warn"
+let_underscore_must_use = "warn"
+unused_result_ok = "warn"
+
+# `println!` panics when stdout is closed, for example in `cli | head`. CLI
+# output goes through `writeln!` and returns the error; backends log through
+# `tracing`. The exit code is set only in `main`.
+print_stdout = "warn"
+print_stderr = "warn"
+exit = "warn"
+
+# Test names describe behaviour; a negative test checks the error.
+redundant_test_prefix = "warn"
+assertions_on_result_states = "warn"
+
+# A type with an invariant keeps all fields private; a DTO opens all of them.
+partial_pub_fields = "warn"
+# `Arc::clone(&x)` separates a reference count increment from a deep copy.
+clone_on_ref_ptr = "warn"
+
+# Every lint exception explains itself.
+allow_attributes_without_reason = "warn"
+
+# One module layout: `foo/mod.rs`, not `foo.rs` next to `foo/`.
+self_named_module_files = "warn"
+
+# Items of a module go in groups: modules, `use`, constants, types with
+# their `impl` blocks, free functions. A helper function between a type
+# and its `impl` breaks the order. clippy.toml limits the lint to modules,
+# so fields, variants and methods keep their meaningful order.
+arbitrary_source_item_ordering = "warn"
+# One inherent `impl` per type, so its methods are found in one place.
+# Typestate impls of a generic type (`impl Order<Draft>`) are separate
+# types for the lint and stay allowed.
+multiple_inherent_impl = "warn"
+
+# A new variant of an own enum must not slip into `_ =>` unnoticed.
+wildcard_enum_match_arm = "warn"
+# A name reused for an unrelated value reads as the old one.
+shadow_unrelated = "warn"
+# An inherent and a trait method of one name make the call ambiguous.
+same_name_method = "warn"
+# Hash maps and sets iterate in an order that differs between runs.
+iter_over_hash_type = "warn"
+# A loop without an exit in a function that returns a value, such as a
+# background task without cancellation.
+infinite_loop = "warn"
+# A mutex around a bool or an integer where an atomic is enough.
+mutex_atomic = "warn"
+mutex_integer = "warn"
+# `let _ = expr` names the type of what it drops.
+let_underscore_untyped = "warn"
+# Mistakes the compiler accepts: comparing floats with `==`, a float
+# literal the type cannot hold, a skipped `Drop`, `Rc<Mutex<T>>`,
+# `create_dir` that fails without the parent, `is_file` that is false for
+# symlinks and devices.
+float_cmp_const = "warn"
+lossy_float_literal = "warn"
+mem_forget = "warn"
+rc_mutex = "warn"
+create_dir = "warn"
+filetype_is_file = "warn"
+# Shorter forms: `bool::then`, `?` instead of a trailing `and_then` or
+# `Err(e)?`, `format!`/`push_str` instead of `+`, `fs::read`.
+if_then_some_else_none = "warn"
+return_and_then = "warn"
+try_err = "warn"
+string_add = "warn"
+verbose_file_reads = "warn"
+
+# Identifiers use Latin script only, which rules out homoglyphs.
+disallowed_script_idents = "warn"
+
+# Unsafe code. These fire only in a crate that allows unsafe code.
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+unnecessary_safety_comment = "warn"
+unnecessary_safety_doc = "warn"
+
+[workspace.lints.rustdoc]
+# An unpaired backtick breaks the rendering of the rest of the paragraph.
+unescaped_backticks = "warn"
+
+[workspace.lints.cargo]
+# A dependency that no target uses only slows the build. Cargo checks
+# `[dependencies]` and `[build-dependencies]`; cargo-machete in CI also
+# covers `[dev-dependencies]`.
+unused_dependencies = "deny"
+
+[profile.release]
+# Integer overflow behaves the same in debug and release builds.
+overflow-checks = true

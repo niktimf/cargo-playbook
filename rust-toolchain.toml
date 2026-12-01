@@ -1,0 +1,6 @@
+# Copy to the workspace root. The project builds with the current stable
+# release: `rustup update` brings a new compiler, and the warnings it brings
+# are fixed in a separate change.
+[toolchain]
+channel = "stable"
+components = ["rust-analyzer", "rustfmt", "clippy"]

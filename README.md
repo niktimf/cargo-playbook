@@ -1,0 +1,101 @@
+# cargo-playbook
+
+A Cargo subcommand that checks the shape of the Rust source files of a
+workspace: how long a file is, how many items it makes visible, and the
+order of its items. The rules come from the author's Rust playbook, where
+they replace two shell scripts.
+
+It parses each file with `syn` on stable Rust. It does not build the
+project, so a run over a workspace takes a fraction of a second.
+
+## Install
+
+```sh
+cargo install --locked --git https://github.com/niktimf/cargo-playbook --tag v0.1.0
+```
+
+## Use
+
+From the workspace root:
+
+```sh
+cargo playbook
+```
+
+The command checks every `.rs` file under a `src` directory below the
+root; `target` and hidden directories are skipped. It exits with 0 when no
+file breaks a rule, 1 when one does, and 2 when the run itself fails (a
+file cannot be read, the configuration is wrong).
+
+```text
+src/report.rs:1: 263 code lines, the limit is 250 [file-size]
+src/config.rs:60: Metadata is declared below its first use at line 55 [item-order]
+cargo playbook: 13 files checked, findings: 2
+```
+
+Options:
+
+- `--root <DIR>`: the directory to check, `.` by default;
+- `--format json`: one JSON document with every finding, for a script or
+  an agent;
+- `--max-code-lines <LINES>`, `--max-visible-items <ITEMS>`: limits that
+  override `Cargo.toml`;
+- `--rules`: list the rules and exit.
+
+## Rules
+
+- `file-size`: a file holds at most 250 code lines. A code line holds at
+  least one token: blank lines, comments, doc comments and the test module
+  (the first top-level item under `#[cfg(test)]` and everything after it)
+  do not count.
+- `file-api`: at most 5 top-level items are visible outside the file:
+  functions, types, traits, constants and statics with `pub`, `pub(crate)`
+  or `pub(super)`. Methods, `pub use` and `pub mod` do not count, so a
+  `lib.rs` or `mod.rs` that only declares and re-exports passes.
+- `item-order`: a type is declared above the first item that uses it (a
+  field, a signature, a body), a free function above the first function
+  that calls it, and an inherent `impl` follows its type with only other
+  `impl` blocks of that type in between. Two types that use each other may
+  come in either order. A method call `.name`, a field `name:` and a path
+  `Other::Name` are not uses. Clippy's `arbitrary_source_item_ordering`
+  puts free functions after all types and `impl` blocks, so a function
+  used only by `impl` blocks may stand below them.
+- `syntax`: the file parses. A file that does not cannot be checked.
+
+## Exceptions
+
+A file that has to break a rule names the reason on a comment line of its
+own:
+
+```rust
+// file-size: generated lookup table
+// file-api: the C ABI of the library, one function per operation
+// item-order: generated bindings keep the order of the C header
+// syntax: gen blocks are unstable
+```
+
+A marker without a reason does not count.
+
+## Configuration
+
+The limits can be set in the root `Cargo.toml`:
+
+```toml
+[workspace.metadata.playbook]
+max-code-lines = 300
+max-visible-items = 8
+```
+
+A single package without `[workspace]` uses `[package.metadata.playbook]`.
+An unknown key fails the run, so a misspelled limit is not ignored.
+
+## Limits of the approach
+
+The checks see the syntax of one file: macros are not expanded and names
+are matched as written, without name resolution. An item produced by a
+macro is not counted, and a local variable named like a later function
+counts as a use of it.
+
+## License
+
+MIT

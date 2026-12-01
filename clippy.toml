@@ -1,0 +1,87 @@
+# Copy to the workspace root. Clippy reads the nearest clippy.toml and does
+# not merge it with files in parent directories: a crate with its own file
+# repeats these settings (see core-clippy.toml).
+#
+# The default cognitive-complexity-threshold is intentional. Clippy itself
+# warns that the lint does not measure how hard a function is to read and
+# points to function length and nesting instead, set below.
+#
+# Size limits, measured 2026-11-26 on a 30-module service: 50 lines and 4
+# arguments flagged its functions that had grown by one more step or one
+# more positional setting per feature (8 and 10 functions); the reference
+# workspace stays clean. Nesting 3 flagged 39 ordinary `if` inside `for`
+# inside a method (an `impl` block counts as a level), so it stays at 4.
+# Without an explicit value `excessive_nesting` is off.
+too-many-lines-threshold = 50
+too-many-arguments-threshold = 4
+excessive-nesting-threshold = 4
+# A type above 125 points (10 per named type, tuple or array times its
+# depth, 50 per fn pointer or trait object times its depth) is usually an
+# unnamed tuple in a signature; the default of 250 lets them through.
+type-complexity-threshold = 125
+# At most three one-letter bindings in a scope.
+single-char-binding-names-threshold = 3
+
+# `arbitrary_source_item_ordering` checks only the order of items in a
+# module (see cargo-workspace.toml); the other kinds would sort fields,
+# variants and methods alphabetically.
+source-item-ordering = ["module"]
+
+# Applications do not publish an API, so lints that would change a public
+# signature apply to public items too.
+avoid-breaking-exported-api = false
+
+# Logs go through `tracing`. The paths of a crate that is not a direct
+# dependency are ignored, so `log` pulled in by another crate costs nothing.
+disallowed-macros = [
+    { path = "log::error", reason = "log with tracing::error, with structured fields" },
+    { path = "log::warn", reason = "log with tracing::warn, with structured fields" },
+    { path = "log::info", reason = "log with tracing::info, with structured fields" },
+    { path = "log::debug", reason = "log with tracing::debug, with structured fields" },
+    { path = "log::trace", reason = "log with tracing::trace, with structured fields" },
+]
+
+# Tests may fail fast, but they stay silent: `cargo test` shows output only
+# for a failing test, and assertions carry the result, so print and dbg!
+# stay forbidden in tests as well. These keys cover `#[test]` functions and
+# `#[cfg(test)]` modules only. Helper functions in integration tests under
+# `tests/` are ordinary code for clippy, so such a file starts with
+# `#![allow(clippy::unwrap_used, clippy::expect_used, reason = "...")]`.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-dbg-in-tests = false
+allow-print-in-tests = false
+allow-indexing-slicing-in-tests = true
+
+# Roles, modes and states are enums, not bool flags. A boundary DTO with
+# independent flags, such as CLI arguments, states the exception with
+# `#[expect(clippy::struct_excessive_bools, reason = "...")]`.
+max-fn-params-bools = 0
+max-struct-bools = 1
+
+# Queues are bounded. Paths of crates that are not dependencies are ignored,
+# so the list covers the usual channel crates. A queue whose growth is bounded
+# by another proven condition states it with
+# `#[expect(clippy::disallowed_methods, reason = "...")]`.
+disallowed-methods = [
+    { path = "std::sync::mpsc::channel", reason = "unbounded queue: use std::sync::mpsc::sync_channel with a capacity" },
+    { path = "tokio::sync::mpsc::unbounded_channel", reason = "unbounded queue: use tokio::sync::mpsc::channel with a capacity" },
+    { path = "crossbeam_channel::unbounded", reason = "unbounded queue: use crossbeam_channel::bounded" },
+    { path = "crossbeam::channel::unbounded", reason = "unbounded queue: use crossbeam::channel::bounded" },
+    { path = "futures::channel::mpsc::unbounded", reason = "unbounded queue: use futures::channel::mpsc::channel" },
+    { path = "flume::unbounded", reason = "unbounded queue: use flume::bounded" },
+    { path = "async_channel::unbounded", reason = "unbounded queue: use async_channel::bounded" },
+    # The working directory belongs to the whole process, and under
+    # `cargo test` the tests of one binary run as threads of one process.
+    # A program that changes it on purpose states it with
+    # `#[expect(clippy::disallowed_methods, reason = "...")]`.
+    { path = "std::env::set_current_dir", reason = "changes the working directory of the whole process: pass paths explicitly, or use std::process::Command::current_dir for a child process" },
+]
+
+# A span guard held across `.await` attaches events of other tasks to the
+# span.
+await-holding-invalid-types = [
+    { path = "tracing::span::Entered", reason = "instrument the future with tracing::Instrument::instrument instead of holding span.enter() across .await" },
+    { path = "tracing::span::EnteredSpan", reason = "instrument the future with tracing::Instrument::instrument instead of holding span.entered() across .await" },
+]
