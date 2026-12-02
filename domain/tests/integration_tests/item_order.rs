@@ -1,8 +1,10 @@
 use assert2::{assert, check};
-use cargo_playbook_domain::{Finding, Limits, Rule, check};
+use cargo_playbook_domain::{Finding, Limits, Rule};
+
+use crate::check_one;
 
 fn order_findings(text: &str) -> Vec<Finding> {
-    check(text, Limits::DEFAULT).findings
+    check_one(text, Limits::DEFAULT).findings
 }
 
 #[test]

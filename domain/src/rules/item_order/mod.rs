@@ -10,7 +10,8 @@ use syn::Item;
 use syn::spanned::Spanned;
 
 use self::kind::Kind;
-use crate::rule::{FileRule, Finding, Rule};
+use crate::report::Finding;
+use crate::rule::{FileRule, Rule};
 use crate::source::{SourceFile, SourceItem, Token};
 
 /// An identifier among the tokens of an item: the tokens before it and

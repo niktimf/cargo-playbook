@@ -1,0 +1,77 @@
+//! What a check reports: the findings and the unchecked rules of each file.
+
+use std::path::PathBuf;
+
+use crate::rule::Rule;
+
+/// One place where a file breaks a rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    /// The line the finding points at, counted from 1.
+    pub line: usize,
+    /// The rule the file breaks.
+    pub rule: Rule,
+    /// What is wrong, for a person.
+    pub message: String,
+}
+
+impl Finding {
+    /// The finding for a file that does not parse.
+    pub(crate) fn syntax(error: &syn::Error) -> Self {
+        let line = error.span().start().line;
+        let message = error.to_string();
+        Self {
+            line,
+            rule: Rule::Syntax,
+            message,
+        }
+    }
+}
+
+/// What one rule gives for a file.
+#[derive(Debug)]
+pub(crate) enum Verdict {
+    /// The rule ran: the places where the file breaks it.
+    Ran(Vec<Finding>),
+    /// The rule needs a syntax tree, and the file does not parse.
+    NotRun(Rule),
+}
+
+/// What the check of one file found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileReport {
+    /// The path of the file, as the check got it.
+    pub path: PathBuf,
+    /// The places where the file breaks a rule.
+    pub findings: Vec<Finding>,
+    /// The rules that could not run because the file does not parse. A
+    /// rule the file exempts with its marker is not listed.
+    pub unchecked: Vec<Rule>,
+}
+
+impl FileReport {
+    /// The report of the file at `path` before any rule ran.
+    pub(crate) const fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            findings: Vec::new(),
+            unchecked: Vec::new(),
+        }
+    }
+
+    /// This report with what one more rule gave.
+    pub(crate) fn with(mut self, verdict: Verdict) -> Self {
+        match verdict {
+            Verdict::Ran(findings) => self.findings.extend(findings),
+            Verdict::NotRun(rule) => self.unchecked.push(rule),
+        }
+        self
+    }
+}
+
+/// What the check of every file found, in the order of the files it got.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report {
+    /// The report of each file.
+    pub files: Vec<FileReport>,
+}

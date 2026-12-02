@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 
-use crate::rule::{FileRule, Finding, Rule};
+use crate::report::Finding;
+use crate::rule::{FileRule, Rule};
 use crate::source::SourceFile;
 
 /// The `file-size` rule: a file holds at most `max_lines` code lines. A

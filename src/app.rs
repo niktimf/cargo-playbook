@@ -5,11 +5,11 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use cargo_playbook_domain::check;
+use cargo_playbook_domain::{SourceText, check};
 use clap::Parser;
 
 use crate::cli::{Args, Cargo};
-use crate::report::{self, Checked};
+use crate::report;
 use crate::{config, sources};
 
 /// How a run ended, before it becomes an exit code.
@@ -27,20 +27,20 @@ fn execute(args: &Args) -> Result<Outcome> {
         return Ok(Outcome::Clean);
     }
     let limits = config::limits(&args.root, args.settings())?;
-    let checked = sources::source_files(&args.root)?
+    let files = sources::source_files(&args.root)?
         .into_iter()
         .map(|path| {
             let full = args.root.join(&path);
             let text = fs::read_to_string(&full)
                 .with_context(|| format!("reading {}", full.display()))?;
-            let report = check(&text, limits);
-            Ok(Checked { path, report })
+            Ok(SourceText { path, text })
         })
         .collect::<Result<Vec<_>>>()?;
-    report::write(&mut stdout, args.format, &checked)?;
+    let report = check(&files, limits);
+    report::write(&mut stdout, args.format, &report)?;
     // Unchecked rules do not fail the run: the file carries the `syntax`
     // marker, or it already has a `syntax` finding.
-    let clean = checked.iter().all(|file| file.report.findings.is_empty());
+    let clean = report.files.iter().all(|file| file.findings.is_empty());
     Ok(if clean {
         Outcome::Clean
     } else {

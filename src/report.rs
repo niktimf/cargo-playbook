@@ -2,51 +2,11 @@
 //! a script or an agent.
 
 use std::io::{self, Write};
-use std::path::PathBuf;
 
-use cargo_playbook_domain::{Description, FileReport, describe};
+use cargo_playbook_domain::{Description, FileReport, Report, describe};
 use serde::Serialize;
 
 use crate::cli::Format;
-
-/// What the check of one file found.
-#[derive(Debug)]
-pub(crate) struct Checked {
-    /// The path of the file, relative to the checked root.
-    pub(crate) path: PathBuf,
-    pub(crate) report: FileReport,
-}
-
-impl Checked {
-    /// The lines of the text report for the file: one per finding, and one
-    /// for the rules that could not run.
-    fn text_lines(&self) -> impl Iterator<Item = String> + '_ {
-        let path = &self.path;
-        let findings = self.report.findings.iter().map(move |finding| {
-            format!(
-                "{}:{}: {} [{}]",
-                path.display(),
-                finding.line,
-                finding.message,
-                finding.rule
-            )
-        });
-        let unchecked = (!self.report.unchecked.is_empty()).then(|| {
-            let rules = self
-                .report
-                .unchecked
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!(
-                "{}: {rules} not checked: the file does not parse",
-                path.display()
-            )
-        });
-        findings.chain(unchecked)
-    }
-}
 
 /// One finding in the JSON report.
 #[derive(Debug, Serialize)]
@@ -72,31 +32,62 @@ struct JsonReport<'a> {
     unchecked: Vec<JsonUnchecked>,
 }
 
-fn write_text(out: &mut impl Write, checked: &[Checked]) -> io::Result<()> {
-    let lines = checked.iter().flat_map(Checked::text_lines);
-    let findings = checked
+/// The lines of the text report for one file: one per finding, and one for
+/// the rules that could not run.
+fn text_lines(file: &FileReport) -> impl Iterator<Item = String> + '_ {
+    let path = &file.path;
+    let findings = file.findings.iter().map(move |finding| {
+        format!(
+            "{}:{}: {} [{}]",
+            path.display(),
+            finding.line,
+            finding.message,
+            finding.rule
+        )
+    });
+    let unchecked = (!file.unchecked.is_empty()).then(|| {
+        let rules = file
+            .unchecked
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "{}: {rules} not checked: the file does not parse",
+            path.display()
+        )
+    });
+    findings.chain(unchecked)
+}
+
+fn write_text(out: &mut impl Write, report: &Report) -> io::Result<()> {
+    let lines = report.files.iter().flat_map(text_lines);
+    let findings = report
+        .files
         .iter()
-        .map(|file| file.report.findings.len())
+        .map(|file| file.findings.len())
         .sum::<usize>();
-    let unchecked = checked
+    let unchecked = report
+        .files
         .iter()
-        .map(|file| file.report.unchecked.len())
+        .map(|file| file.unchecked.len())
         .sum::<usize>();
     let summary = format!(
         "cargo playbook: {} files checked, findings: {findings}, \
          unchecked rules: {unchecked}",
-        checked.len()
+        report.files.len()
     );
     lines
         .chain([summary])
         .try_for_each(|line| writeln!(out, "{line}"))
 }
 
-fn write_json(out: &mut impl Write, checked: &[Checked]) -> io::Result<()> {
-    let findings = checked
+fn write_json(out: &mut impl Write, report: &Report) -> io::Result<()> {
+    let findings = report
+        .files
         .iter()
         .flat_map(|file| {
-            file.report.findings.iter().map(|finding| JsonFinding {
+            file.findings.iter().map(|finding| JsonFinding {
                 file: file.path.display().to_string(),
                 line: finding.line,
                 rule: finding.rule.into(),
@@ -104,28 +95,25 @@ fn write_json(out: &mut impl Write, checked: &[Checked]) -> io::Result<()> {
             })
         })
         .collect();
-    let unchecked = checked
+    let unchecked = report
+        .files
         .iter()
-        .filter(|file| !file.report.unchecked.is_empty())
+        .filter(|file| !file.unchecked.is_empty())
         .map(|file| {
-            let rules = file
-                .report
-                .unchecked
-                .iter()
-                .map(|&rule| rule.into())
-                .collect();
+            let rules =
+                file.unchecked.iter().map(|&rule| rule.into()).collect();
             JsonUnchecked {
                 file: file.path.display().to_string(),
                 rules,
             }
         })
         .collect();
-    let report = JsonReport {
-        files: checked.len(),
+    let json = JsonReport {
+        files: report.files.len(),
         findings,
         unchecked,
     };
-    serde_json::to_writer_pretty(&mut *out, &report)?;
+    serde_json::to_writer_pretty(&mut *out, &json)?;
     writeln!(out)
 }
 
@@ -133,11 +121,11 @@ fn write_json(out: &mut impl Write, checked: &[Checked]) -> io::Result<()> {
 pub(crate) fn write(
     out: &mut impl Write,
     format: Format,
-    checked: &[Checked],
+    report: &Report,
 ) -> io::Result<()> {
     match format {
-        Format::Text => write_text(out, checked),
-        Format::Json => write_json(out, checked),
+        Format::Text => write_text(out, report),
+        Format::Json => write_json(out, report),
     }
 }
 

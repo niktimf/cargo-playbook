@@ -4,7 +4,8 @@ use std::num::NonZeroUsize;
 
 use syn::{Item, Visibility};
 
-use crate::rule::{FileRule, Finding, Rule};
+use crate::report::Finding;
+use crate::rule::{FileRule, Rule};
 use crate::source::{SourceFile, SourceItem};
 
 /// The `file-api` rule: at most `max_items` top-level items are visible

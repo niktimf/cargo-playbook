@@ -1,7 +1,9 @@
 use std::num::NonZeroUsize;
 
 use assert2::{assert, check};
-use cargo_playbook_domain::{Finding, Limits, Rule, check};
+use cargo_playbook_domain::{Finding, Limits, Rule};
+
+use crate::check_one;
 
 fn constants(count: usize) -> String {
     (0..count)
@@ -21,7 +23,7 @@ fn functions(count: usize, visibility: &str) -> String {
 fn a_file_over_the_line_limit_is_reported() {
     let text = constants(251);
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     assert!(
         findings
@@ -37,7 +39,7 @@ fn a_file_over_the_line_limit_is_reported() {
 fn a_file_at_the_line_limit_passes() {
     let text = constants(250);
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     assert!(findings.is_empty());
 }
@@ -50,7 +52,7 @@ fn comments_blank_lines_and_the_test_module_do_not_count() {
     let limits =
         Limits::new(NonZeroUsize::MIN, Limits::DEFAULT.visible_items());
 
-    let findings = check(text, limits).findings;
+    let findings = check_one(text, limits).findings;
 
     assert!(findings.is_empty());
 }
@@ -61,7 +63,7 @@ fn a_multiline_string_counts_every_line() {
     let two = NonZeroUsize::new(2).unwrap();
     let limits = Limits::new(two, Limits::DEFAULT.visible_items());
 
-    let findings = check(text, limits).findings;
+    let findings = check_one(text, limits).findings;
 
     check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
 }
@@ -70,7 +72,7 @@ fn a_multiline_string_counts_every_line() {
 fn the_file_size_marker_with_a_reason_exempts_the_file() {
     let text = format!("{}// file-size: generated table\n", constants(251));
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     assert!(findings.is_empty());
 }
@@ -79,7 +81,7 @@ fn the_file_size_marker_with_a_reason_exempts_the_file() {
 fn a_marker_without_a_reason_does_not_exempt_the_file() {
     let text = format!("{}// file-size:\n", constants(251));
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
 }
@@ -88,7 +90,7 @@ fn a_marker_without_a_reason_does_not_exempt_the_file() {
 fn six_visible_items_break_the_api_limit() {
     let text = functions(6, "pub(crate)");
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     assert!(
         findings
@@ -108,7 +110,7 @@ fn private_items_methods_reexports_and_modules_are_not_api() {
                         pub fn four() {}\n    pub fn five() {}\n    pub fn six() {}\n}\n";
     let text = format!("{declarations}{}", functions(6, ""));
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     assert!(findings.is_empty());
 }
@@ -121,7 +123,7 @@ fn the_file_api_marker_exempts_the_file() {
         functions(6, "pub")
     );
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     assert!(findings.is_empty());
 }
@@ -135,7 +137,7 @@ fn items_of_the_test_module_are_not_api() {
     );
     let limits = Limits::new(Limits::DEFAULT.code_lines(), NonZeroUsize::MIN);
 
-    let findings = check(&text, limits).findings;
+    let findings = check_one(&text, limits).findings;
 
     assert!(findings.is_empty());
 }
@@ -147,7 +149,7 @@ fn an_item_after_the_test_module_does_not_count() {
     let limits =
         Limits::new(NonZeroUsize::MIN, Limits::DEFAULT.visible_items());
 
-    let findings = check(text, limits).findings;
+    let findings = check_one(text, limits).findings;
 
     assert!(findings.is_empty());
 }
@@ -156,7 +158,7 @@ fn an_item_after_the_test_module_does_not_count() {
 fn a_file_at_the_api_limit_passes() {
     let text = functions(5, "pub(crate)");
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     assert!(findings.is_empty());
 }
@@ -170,7 +172,7 @@ fn every_kind_of_visible_item_counts() {
     let seven = NonZeroUsize::new(7).unwrap();
     let limits = Limits::new(Limits::DEFAULT.code_lines(), seven);
 
-    let findings = check(text, limits).findings;
+    let findings = check_one(text, limits).findings;
 
     assert!(
         findings
@@ -186,7 +188,7 @@ fn every_kind_of_visible_item_counts() {
 fn an_indented_marker_exempts_the_file() {
     let text = format!("{}    // file-size: generated table\n", constants(251));
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     assert!(findings.is_empty());
 }
@@ -199,7 +201,7 @@ fn a_marker_exempts_the_file_from_its_rule_only() {
         functions(6, "pub")
     );
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     check!(let [Finding { rule: Rule::FileApi, .. }] = findings.as_slice());
 }
@@ -208,7 +210,7 @@ fn a_marker_exempts_the_file_from_its_rule_only() {
 fn a_marker_whose_reason_starts_with_a_space_does_not_exempt_the_file() {
     let text = format!("{}// file-size:  generated\n", constants(251));
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
 }
@@ -220,7 +222,7 @@ fn a_marker_after_code_on_its_line_does_not_exempt_the_file() {
         constants(251)
     );
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
 }
@@ -230,7 +232,7 @@ fn an_item_visible_only_in_its_own_module_is_not_api() {
     let text =
         format!("{}pub(in self) fn last() {{}}\n", functions(6, "pub(self)"));
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     assert!(findings.is_empty());
 }
@@ -239,7 +241,7 @@ fn an_item_visible_only_in_its_own_module_is_not_api() {
 fn a_marker_with_an_unknown_rule_name_does_not_exempt_the_file() {
     let text = format!("{}// file-sise: generated table\n", constants(251));
 
-    let findings = check(&text, Limits::DEFAULT).findings;
+    let findings = check_one(&text, Limits::DEFAULT).findings;
 
     check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
 }

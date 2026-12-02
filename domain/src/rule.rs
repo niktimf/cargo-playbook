@@ -1,7 +1,8 @@
-//! The rules and what a check reports.
+//! The names of the rules and the trait of a rule that reads one file.
 
 use strum::{Display, EnumIter, EnumString, IntoStaticStr};
 
+use crate::report::Finding;
 use crate::source::SourceFile;
 
 /// A rule of `cargo playbook`. Its name is also the marker that exempts a
@@ -32,30 +33,6 @@ pub enum Rule {
     /// A type or helper is declared above its first use, and an inherent
     /// `impl` follows its type.
     ItemOrder,
-}
-
-/// One place where a file breaks a rule.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Finding {
-    /// The line the finding points at, counted from 1.
-    pub line: usize,
-    /// The rule the file breaks.
-    pub rule: Rule,
-    /// What is wrong, for a person.
-    pub message: String,
-}
-
-impl Finding {
-    /// The finding for a file that does not parse.
-    pub(crate) fn syntax(error: &syn::Error) -> Self {
-        let line = error.span().start().line;
-        let message = error.to_string();
-        Self {
-            line,
-            rule: Rule::Syntax,
-            message,
-        }
-    }
 }
 
 /// A rule that reads one parsed file. A file that carries its marker is not

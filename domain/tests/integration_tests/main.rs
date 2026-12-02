@@ -4,3 +4,26 @@ mod item_order;
 mod rules;
 mod size;
 mod syntax;
+
+use std::path::PathBuf;
+
+use cargo_playbook_domain::{FileReport, Limits, SourceText, check};
+
+/// The report of `text` checked as the only file of a workspace.
+#[expect(
+    clippy::expect_used,
+    reason = "check returns one report for each file it gets, so one file \
+              gives one report"
+)]
+fn check_one(text: &str, limits: Limits) -> FileReport {
+    let source = SourceText {
+        path: PathBuf::from("src/lib.rs"),
+        text: text.to_owned(),
+    };
+    let report = check(&[source], limits);
+    report
+        .files
+        .into_iter()
+        .next()
+        .expect("check reports every file it gets")
+}

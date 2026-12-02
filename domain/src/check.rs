@@ -1,10 +1,12 @@
-//! One file checked against every rule.
+//! The files of a workspace checked against every rule.
 
 use std::num::NonZeroUsize;
+use std::path::Path;
 
-use crate::rule::{FileRule, Finding, Rule};
+use crate::report::{FileReport, Finding, Report, Verdict};
+use crate::rule::{FileRule, Rule};
 use crate::rules;
-use crate::source::{Markers, SourceFile};
+use crate::source::{Markers, SourceFile, SourceText};
 
 /// The limits of the `file-size` and `file-api` rules.
 ///
@@ -52,50 +54,25 @@ impl Default for Limits {
     }
 }
 
-/// What one rule gives for a file.
-#[derive(Debug)]
-enum Verdict {
-    /// The rule ran: the places where the file breaks it.
-    Ran(Vec<Finding>),
-    /// The rule needs a syntax tree, and the file does not parse.
-    NotRun(Rule),
-}
-
-/// What the check of one file found.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct FileReport {
-    /// The places where the file breaks a rule.
-    pub findings: Vec<Finding>,
-    /// The rules that could not run because the file does not parse. A
-    /// rule the file exempts with its marker is not listed.
-    pub unchecked: Vec<Rule>,
-}
-
-impl FileReport {
-    /// This report with what one more rule gave.
-    fn with(mut self, verdict: Verdict) -> Self {
-        match verdict {
-            Verdict::Ran(findings) => self.findings.extend(findings),
-            Verdict::NotRun(rule) => self.unchecked.push(rule),
-        }
-        self
-    }
-}
-
-impl FromIterator<Verdict> for FileReport {
-    fn from_iter<I: IntoIterator<Item = Verdict>>(verdicts: I) -> Self {
-        verdicts.into_iter().fold(Self::default(), Self::with)
-    }
-}
-
-/// One file as the rules see it: its markers and its syntax tree, or the
-/// error that stopped the parser.
-struct FileCheck {
+/// One file as the rules see it: its path, its markers and its syntax
+/// tree, or the error that stopped the parser.
+struct FileCheck<'a> {
+    path: &'a Path,
     markers: Markers,
     parsed: Result<SourceFile, syn::Error>,
 }
 
-impl FileCheck {
+impl<'a> FileCheck<'a> {
+    fn new(source: &'a SourceText) -> Self {
+        let markers = Markers::read(&source.text);
+        let parsed = SourceFile::parse(&source.text);
+        Self {
+            path: &source.path,
+            markers,
+            parsed,
+        }
+    }
+
     /// Whether the file carries the marker of `rule`.
     fn exempts(&self, rule: Rule) -> bool {
         self.markers.exempts(rule)
@@ -117,23 +94,35 @@ impl FileCheck {
             .map(|file| rule.check(file))
             .map_or_else(|_| Verdict::NotRun(rule.rule()), Verdict::Ran)
     }
+
+    /// The report of the file: the `syntax` verdict, then the verdict of
+    /// each of `rules` the file does not exempt.
+    fn report(&self, rules: &[Box<dyn FileRule>]) -> FileReport {
+        let syntax = (!self.exempts(Rule::Syntax)).then(|| self.syntax());
+        let verdicts = rules
+            .iter()
+            .filter(|rule| !self.exempts(rule.rule()))
+            .map(|rule| self.verdict(rule.as_ref()));
+        let path = self.path.to_path_buf();
+        syntax
+            .into_iter()
+            .chain(verdicts)
+            .fold(FileReport::new(path), FileReport::with)
+    }
 }
 
-/// Checks the text of one source file against every rule.
+/// Checks every file of `files` against every rule.
 ///
-/// A rule whose marker comment the file carries is skipped. A file that
-/// does not parse gets a single `syntax` finding, unless it carries the
-/// `syntax` marker, and the other rules it does not exempt are reported
-/// as unchecked.
-pub fn check(text: &str, limits: Limits) -> FileReport {
-    let markers = Markers::read(text);
-    let parsed = SourceFile::parse(text);
-    let file = FileCheck { markers, parsed };
-    let syntax = (!file.exempts(Rule::Syntax)).then(|| file.syntax());
-    let rules = rules::file_rules(limits);
-    let verdicts = rules
+/// A rule whose marker comment a file carries is skipped for that file. A
+/// file that does not parse gets a single `syntax` finding, unless it
+/// carries the `syntax` marker, and the other rules it does not exempt are
+/// reported as unchecked. The files are checked one after another: the
+/// syntax tree of a file is dropped before the next one is parsed.
+pub fn check(files: &[SourceText], limits: Limits) -> Report {
+    let file_rules = rules::file_rules(limits);
+    let files = files
         .iter()
-        .filter(|rule| !file.exempts(rule.rule()))
-        .map(|rule| file.verdict(rule.as_ref()));
-    syntax.into_iter().chain(verdicts).collect()
+        .map(|source| FileCheck::new(source).report(&file_rules))
+        .collect();
+    Report { files }
 }

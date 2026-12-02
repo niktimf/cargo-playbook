@@ -4,6 +4,8 @@
 mod markers;
 mod tokens;
 
+use std::path::PathBuf;
+
 use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::{Attribute, Item};
@@ -11,6 +13,16 @@ use syn::{Attribute, Item};
 pub(crate) use self::markers::Markers;
 pub(crate) use self::tokens::Token;
 use self::tokens::flatten;
+
+/// A Rust source file as the binary read it: its path, relative to the
+/// checked root, and its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceText {
+    /// The path the report names the file by.
+    pub path: PathBuf,
+    /// The text of the file.
+    pub text: String,
+}
 
 /// A top-level item above the test module and its tokens, doc comments
 /// left out.
