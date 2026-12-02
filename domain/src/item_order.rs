@@ -175,104 +175,131 @@ impl Entry {
     }
 }
 
-/// Whether the declaration at `at` or the `impl` blocks right after it
-/// name `user` back: two types that use each other cannot both come first.
-fn names_back(entries: &[Entry], at: usize, user: &Entry) -> bool {
-    let Kind::Type(user_name) = &user.kind else {
-        return false;
-    };
-    let Some(name) =
-        entries.get(at).and_then(|entry| entry.kind.declared_name())
-    else {
-        return false;
-    };
-    entries
-        .iter()
-        .skip(at)
-        .enumerate()
-        .take_while(|(offset, entry)| *offset == 0 || entry.is_impl_of(name))
-        .any(|(_, entry)| {
-            entry.first_use(user_name, Declaration::Type).is_some()
-        })
+/// The top-level items of a file in order, and where each type and free
+/// function is declared.
+struct Entries {
+    entries: Vec<Entry>,
+    /// The index of the declaration of each name; with two declarations of
+    /// one name, the last one.
+    declared: HashMap<String, usize>,
 }
 
-/// The finding when the type or function at `at` is declared below an
-/// item that uses it. Only a function stands below its helper: clippy's
-/// `arbitrary_source_item_ordering` puts free functions after all types
-/// and `impl` blocks.
-fn declared_below_use(entries: &[Entry], at: usize) -> Option<Finding> {
-    let entry = entries.get(at)?;
-    let (declaration, name) = match &entry.kind {
-        Kind::Fn(name) => (Declaration::Function, name),
-        Kind::Type(name) => (Declaration::Type, name),
-        Kind::Impl { .. } | Kind::Use | Kind::Other => return None,
-    };
-    let first_use = entries
-        .get(..at)?
-        .iter()
-        .filter(|user| user.kind != Kind::Use)
-        .filter(|user| {
-            declaration == Declaration::Type || matches!(user.kind, Kind::Fn(_))
-        })
-        .find_map(|user| {
-            let line = user.first_use(name, declaration)?;
-            (!names_back(entries, at, user)).then_some(line)
-        })?;
-    Some(Finding {
-        line: entry.line,
-        rule: Rule::ItemOrder,
-        message: format!(
-            "{name} is declared below its first use at line {first_use}"
-        ),
-    })
-}
-
-/// The finding when the inherent `impl` at `at` does not follow its type:
-/// only `impl` blocks of the same type may stand between them.
-fn impl_apart(
-    entries: &[Entry],
-    declared: &HashMap<&str, usize>,
-    at: usize,
-) -> Option<Finding> {
-    let entry = entries.get(at)?;
-    let Kind::Impl {
-        inherent: true,
-        of: Some(name),
-    } = &entry.kind
-    else {
-        return None;
-    };
-    let type_at = *declared.get(name.as_str())?;
-    let ty = entries.get(type_at)?;
-    if !matches!(ty.kind, Kind::Type(_)) || type_at > at {
-        return None;
+impl Entries {
+    fn new(source: &Source) -> Self {
+        let entries: Vec<Entry> =
+            source.items().iter().map(Entry::new).collect();
+        let declared = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(at, entry)| {
+                let name = entry.kind.declared_name()?;
+                Some((name.to_owned(), at))
+            })
+            .collect();
+        Self { entries, declared }
     }
-    let between = entries
-        .get(type_at + 1..at)?
-        .iter()
-        .find(|other| !other.is_impl_of(name))?;
-    Some(Finding {
-        line: entry.line,
-        rule: Rule::ItemOrder,
-        message: format!(
-            "impl {name} is not right after its type (line {}): line {} \
-             stands between",
-            ty.line, between.line
-        ),
-    })
+
+    /// Whether the declaration at `at` or the `impl` blocks right after it
+    /// name `user` back: two types that use each other cannot both come
+    /// first.
+    fn names_back(&self, at: usize, user: &Entry) -> bool {
+        let Kind::Type(user_name) = &user.kind else {
+            return false;
+        };
+        let Some(name) = self
+            .entries
+            .get(at)
+            .and_then(|entry| entry.kind.declared_name())
+        else {
+            return false;
+        };
+        self.entries
+            .iter()
+            .skip(at)
+            .enumerate()
+            .take_while(|(offset, entry)| {
+                *offset == 0 || entry.is_impl_of(name)
+            })
+            .any(|(_, entry)| {
+                entry.first_use(user_name, Declaration::Type).is_some()
+            })
+    }
+
+    /// The finding when the type or function at `at` is declared below an
+    /// item that uses it. Only a function stands below its helper: clippy's
+    /// `arbitrary_source_item_ordering` puts free functions after all types
+    /// and `impl` blocks.
+    fn declared_below_use(&self, at: usize) -> Option<Finding> {
+        let entry = self.entries.get(at)?;
+        let (declaration, name) = match &entry.kind {
+            Kind::Fn(name) => (Declaration::Function, name),
+            Kind::Type(name) => (Declaration::Type, name),
+            Kind::Impl { .. } | Kind::Use | Kind::Other => return None,
+        };
+        let first_use = self
+            .entries
+            .get(..at)?
+            .iter()
+            .filter(|user| user.kind != Kind::Use)
+            .filter(|user| {
+                declaration == Declaration::Type
+                    || matches!(user.kind, Kind::Fn(_))
+            })
+            .find_map(|user| {
+                let line = user.first_use(name, declaration)?;
+                (!self.names_back(at, user)).then_some(line)
+            })?;
+        Some(Finding {
+            line: entry.line,
+            rule: Rule::ItemOrder,
+            message: format!(
+                "{name} is declared below its first use at line {first_use}"
+            ),
+        })
+    }
+
+    /// The finding when the inherent `impl` at `at` does not follow its
+    /// type: only `impl` blocks of the same type may stand between them.
+    fn impl_apart(&self, at: usize) -> Option<Finding> {
+        let entry = self.entries.get(at)?;
+        let Kind::Impl {
+            inherent: true,
+            of: Some(name),
+        } = &entry.kind
+        else {
+            return None;
+        };
+        let type_at = *self.declared.get(name)?;
+        let ty = self.entries.get(type_at)?;
+        if !matches!(ty.kind, Kind::Type(_)) || type_at > at {
+            return None;
+        }
+        let between = self
+            .entries
+            .get(type_at + 1..at)?
+            .iter()
+            .find(|other| !other.is_impl_of(name))?;
+        Some(Finding {
+            line: entry.line,
+            rule: Rule::ItemOrder,
+            message: format!(
+                "impl {name} is not right after its type (line {}): line {} \
+                 stands between",
+                ty.line, between.line
+            ),
+        })
+    }
+
+    /// The `item-order` findings of the items.
+    fn findings(&self) -> Vec<Finding> {
+        let all = 0..self.entries.len();
+        let apart = all.clone().filter_map(|at| self.impl_apart(at));
+        let below = all.filter_map(|at| self.declared_below_use(at));
+        apart.chain(below).collect()
+    }
 }
 
 /// The `item-order` findings of the file.
 pub(crate) fn findings(source: &Source) -> Vec<Finding> {
-    let entries: Vec<Entry> = source.items().iter().map(Entry::new).collect();
-    let declared: HashMap<&str, usize> = entries
-        .iter()
-        .enumerate()
-        .filter_map(|(at, entry)| Some((entry.kind.declared_name()?, at)))
-        .collect();
-    let apart =
-        (0..entries.len()).filter_map(|at| impl_apart(&entries, &declared, at));
-    let below =
-        (0..entries.len()).filter_map(|at| declared_below_use(&entries, at));
-    apart.chain(below).collect()
+    Entries::new(source).findings()
 }
