@@ -15,6 +15,33 @@ use crate::rule::{Finding, Rule};
 use crate::source::Source;
 use crate::tokens::{Token, flatten};
 
+/// An identifier among the tokens of an item: the tokens before it and
+/// after it.
+struct Mention<'a> {
+    before: &'a [Token],
+    after: &'a [Token],
+}
+
+impl Mention<'_> {
+    /// `.name`: a method call or a field access.
+    const fn follows_dot(&self) -> bool {
+        matches!(self.before, [.., dot] if dot.is_punct('.'))
+    }
+
+    /// `name:`: a field of a struct literal or pattern.
+    const fn precedes_colon(&self) -> bool {
+        matches!(self.after, [colon, ..] if colon.is_punct(':'))
+    }
+
+    /// `Other::Name`: a variant or an associated item of another path.
+    const fn follows_path(&self) -> bool {
+        matches!(
+            self.before,
+            [.., first, second] if first.is_joint_colon() && second.is_punct(':')
+        )
+    }
+}
+
 /// What a use refers to: a free function is called, a type is named.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Declaration {
@@ -23,6 +50,18 @@ enum Declaration {
     Function,
     /// A type: a variant or associated item `Enum::Name` is not a use.
     Type,
+}
+
+impl Declaration {
+    /// Whether `mention` of the declared name uses the declaration.
+    const fn is_used_by(self, mention: &Mention<'_>) -> bool {
+        match self {
+            Self::Function => {
+                !mention.follows_dot() && !mention.precedes_colon()
+            }
+            Self::Type => !mention.follows_path(),
+        }
+    }
 }
 
 /// A top-level item: its kind with its name, the line of its keyword and
@@ -73,25 +112,11 @@ impl Entry {
             let Token::Ident { name: word, line } = token else {
                 return None;
             };
-            (word == name && self.counts_as_use(at, declaration))
-                .then_some(*line)
+            let before = self.tokens.get(..at)?;
+            let after = self.tokens.get(at + 1..)?;
+            let mention = Mention { before, after };
+            (word == name && declaration.is_used_by(&mention)).then_some(*line)
         })
-    }
-
-    fn counts_as_use(&self, at: usize, declaration: Declaration) -> bool {
-        let before = at.checked_sub(1).and_then(|i| self.tokens.get(i));
-        match declaration {
-            Declaration::Function => {
-                let after = self.tokens.get(at + 1);
-                !before.is_some_and(|token| token.is_punct('.'))
-                    && !after.is_some_and(|token| token.is_punct(':'))
-            }
-            Declaration::Type => {
-                let path = at.checked_sub(2).and_then(|i| self.tokens.get(i));
-                !(before.is_some_and(|token| token.is_punct(':'))
-                    && path.is_some_and(Token::is_joint_colon))
-            }
-        }
     }
 
     fn is_impl_of(&self, name: &str) -> bool {
