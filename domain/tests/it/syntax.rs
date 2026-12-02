@@ -38,3 +38,14 @@ fn a_rule_marker_takes_the_rule_off_the_unchecked_list() {
 
     assert!(report.unchecked == [Rule::FileApi, Rule::ItemOrder]);
 }
+
+#[test]
+fn the_other_rules_of_a_file_that_does_not_parse_are_unchecked() {
+    let text = "fn ok() {}\n\nfn broken( {\n";
+
+    let report = check(text, Limits::DEFAULT);
+
+    assert!(
+        report.unchecked == [Rule::FileSize, Rule::FileApi, Rule::ItemOrder]
+    );
+}

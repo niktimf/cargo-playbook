@@ -139,3 +139,88 @@ fn items_of_the_test_module_are_not_api() {
 
     assert!(findings.is_empty());
 }
+
+#[test]
+fn an_item_after_the_test_module_does_not_count() {
+    let text =
+        "const ONE: u8 = 1;\n#[cfg(test)]\nmod tests {}\nconst TWO: u8 = 2;\n";
+    let limits =
+        Limits::new(NonZeroUsize::MIN, Limits::DEFAULT.visible_items());
+
+    let findings = check(text, limits).findings;
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_file_at_the_api_limit_passes() {
+    let text = functions(5, "pub(crate)");
+
+    let findings = check(&text, Limits::DEFAULT).findings;
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn every_kind_of_visible_item_counts() {
+    let text = "pub struct A;\npub(crate) enum B {}\npub(super) union C {\n    \
+                x: u8,\n}\npub type D = u8;\npub trait E {}\n\
+                pub(crate) const F: u8 = 0;\npub static G: u8 = 0;\n\
+                pub(in crate) fn h() {}\n";
+    let seven = NonZeroUsize::new(7).unwrap();
+    let limits = Limits::new(Limits::DEFAULT.code_lines(), seven);
+
+    let findings = check(text, limits).findings;
+
+    assert!(
+        findings
+            == [Finding {
+                line: 1,
+                rule: Rule::FileApi,
+                message: "8 visible items, the limit is 7".to_owned(),
+            }]
+    );
+}
+
+#[test]
+fn an_indented_marker_exempts_the_file() {
+    let text = format!("{}    // file-size: generated table\n", constants(251));
+
+    let findings = check(&text, Limits::DEFAULT).findings;
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_marker_exempts_the_file_from_its_rule_only() {
+    let text = format!(
+        "{}{}// file-size: generated\n",
+        constants(251),
+        functions(6, "pub")
+    );
+
+    let findings = check(&text, Limits::DEFAULT).findings;
+
+    check!(let [Finding { rule: Rule::FileApi, .. }] = findings.as_slice());
+}
+
+#[test]
+fn a_marker_whose_reason_starts_with_a_space_does_not_exempt_the_file() {
+    let text = format!("{}// file-size:  generated\n", constants(251));
+
+    let findings = check(&text, Limits::DEFAULT).findings;
+
+    check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
+}
+
+#[test]
+fn a_marker_after_code_on_its_line_does_not_exempt_the_file() {
+    let text = format!(
+        "{}const LAST: u8 = 0; // file-size: generated\n",
+        constants(251)
+    );
+
+    let findings = check(&text, Limits::DEFAULT).findings;
+
+    check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
+}

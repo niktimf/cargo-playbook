@@ -137,3 +137,42 @@ fn items_of_the_test_module_are_not_ordered() {
 
     assert!(findings.is_empty());
 }
+
+#[test]
+fn a_use_declaration_is_not_a_use() {
+    let text = "use self::Detail as Alias;\n\nstruct Detail;\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn an_impl_of_a_type_from_another_file_is_not_reported() {
+    let text = "struct Line;\n\nimpl Invoice {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn the_order_of_methods_inside_an_impl_is_not_checked() {
+    let text = "struct Sum;\n\nimpl Sum {\n    fn first() -> u8 {\n        \
+                Self::second()\n    }\n\n    fn second() -> u8 {\n        \
+                1\n    }\n}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_finding_points_at_the_name_below_doc_comments_and_attributes() {
+    let text = "fn make() -> Detail {\n    Detail\n}\n\n/// A detail.\n\
+                #[derive(Debug)]\nstruct Detail;\n";
+
+    let findings = order_findings(text);
+
+    check!(let [Finding { line: 7, rule: Rule::ItemOrder, .. }] = findings.as_slice());
+}
