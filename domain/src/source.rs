@@ -1,6 +1,8 @@
 //! A parsed file and the parts the rules read: the items above the test
 //! module with their tokens, and the marker comments.
 
+use std::collections::HashSet;
+
 use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::{Attribute, Item};
@@ -70,13 +72,31 @@ impl Source {
     }
 }
 
-/// Whether `text` carries the marker of `rule`: a comment line
-/// `// <rule>: <reason>` with a reason.
-pub(crate) fn is_marked(text: &str, rule: Rule) -> bool {
-    let prefix = format!("// {rule}: ");
-    text.lines()
-        .filter_map(|line| line.trim_start().strip_prefix(&prefix))
-        .any(|reason| reason.starts_with(|c: char| !c.is_whitespace()))
+/// The rules a file exempts itself from: a comment line
+/// `// <rule>: <reason>` with a reason names each of them.
+pub(crate) struct Markers(HashSet<Rule>);
+
+impl Markers {
+    /// The markers of `text`, read in one pass over its lines.
+    pub(crate) fn read(text: &str) -> Self {
+        let rules = text
+            .lines()
+            .filter_map(|line| line.trim_start().strip_prefix("// "))
+            .filter_map(|comment| comment.split_once(": "))
+            .filter(|(_, reason)| {
+                reason.starts_with(|c: char| !c.is_whitespace())
+            })
+            // A comment whose name is not a rule, like `// note: ...`, is
+            // an ordinary comment, not a broken marker.
+            .filter_map(|(name, _)| name.parse::<Rule>().ok())
+            .collect();
+        Self(rules)
+    }
+
+    /// Whether the file carries the marker of `rule`.
+    pub(crate) fn exempts(&self, rule: Rule) -> bool {
+        self.0.contains(&rule)
+    }
 }
 
 /// The outer attributes of an item.

@@ -234,3 +234,12 @@ fn an_item_visible_only_in_its_own_module_is_not_api() {
 
     assert!(findings.is_empty());
 }
+
+#[test]
+fn a_marker_with_an_unknown_rule_name_does_not_exempt_the_file() {
+    let text = format!("{}// file-sise: generated table\n", constants(251));
+
+    let findings = check(&text, Limits::DEFAULT).findings;
+
+    check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
+}
