@@ -43,8 +43,8 @@ playbook-а удобнее добавлять как `ADDED Requirements` пов
 
 ## Impact
 
-- Новые тесты в `domain/tests/it/` и `tests/it/run.rs`. Код программы не
-  меняется.
+- Новые тесты в `domain/tests/integration_tests/` и
+  `tests/integration_tests/run.rs`. Код программы не меняется.
 - После архивации спецификации ложатся в `openspec/specs/`.
 - Изменение стоит выполнить до `rules-as-types`: тогда рефакторинг
   пройдёт по более полному набору тестов.

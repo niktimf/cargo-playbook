@@ -170,7 +170,7 @@ rule: Rule, summary: &'static str }`: сначала `syntax`, потом пра
 ### Тесты
 
 - Тесты доменного крейта идут через `check` с одним `SourceText`.
-  Помощник в `domain/tests/it/main.rs` собирает вход и возвращает
+  Помощник в `domain/tests/integration_tests/main.rs` собирает вход и возвращает
   единственный `FileReport`. Ожидания не меняются.
 - Новый тест: каждый вариант `Rule`, кроме `Syntax`, встречается в
   `file_rules` ровно один раз.
