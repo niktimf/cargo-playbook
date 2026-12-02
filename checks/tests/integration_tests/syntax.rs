@@ -16,7 +16,9 @@ fn a_file_that_does_not_parse_gets_one_syntax_finding() {
 
 #[test]
 fn the_syntax_marker_leaves_the_other_rules_unchecked() {
-    let text = format!("// syntax: gen blocks are unstable\n{GEN_BLOCK}");
+    let text = format!(
+        "// cargo-playbook(syntax): gen blocks are unstable\n{GEN_BLOCK}"
+    );
 
     let report = check_one(&text, Limits::DEFAULT);
 
@@ -29,7 +31,7 @@ fn the_syntax_marker_leaves_the_other_rules_unchecked() {
 #[test]
 fn a_rule_marker_takes_the_rule_off_the_unchecked_list() {
     let text = format!(
-        "// syntax: gen blocks are unstable\n// file-size: generated\n\
+        "// cargo-playbook(syntax): gen blocks are unstable\n// cargo-playbook(file-size): generated\n\
          {GEN_BLOCK}"
     );
 
@@ -51,7 +53,7 @@ fn the_other_rules_of_a_file_that_does_not_parse_are_unchecked() {
 
 #[test]
 fn the_syntax_marker_works_in_a_file_that_does_not_split_into_tokens() {
-    let text = "// syntax: broken on purpose\nfn broken() {\n";
+    let text = "// cargo-playbook(syntax): broken on purpose\nfn broken() {\n";
 
     let report = check_one(text, Limits::DEFAULT);
 
@@ -59,4 +61,13 @@ fn the_syntax_marker_works_in_a_file_that_does_not_split_into_tokens() {
     check!(
         report.unchecked == [Rule::FileSize, Rule::FileApi, Rule::ItemOrder]
     );
+}
+
+#[test]
+fn a_comment_that_starts_with_a_rule_name_is_not_a_marker() {
+    let text = format!("// syntax: gen blocks are unstable\n{GEN_BLOCK}");
+
+    let report = check_one(&text, Limits::DEFAULT);
+
+    check!(let [Finding { rule: Rule::Syntax, .. }] = report.findings.as_slice());
 }

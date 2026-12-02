@@ -5,8 +5,9 @@ use strum::{Display, EnumIter, EnumString, IntoStaticStr};
 use crate::report::Finding;
 use crate::source::SourceFile;
 
-/// A rule of `cargo playbook`. Its name is also the marker that exempts a
-/// file from it: a comment line `// <name>: <reason>`.
+/// A rule of `cargo playbook`. Its name also names it in the marker that
+/// exempts a file from it: a comment line
+/// `// cargo-playbook(<name>): <reason>`.
 #[derive(
     Debug,
     Clone,
@@ -33,6 +34,19 @@ pub enum Rule {
     /// A type or helper is declared above its first use, and an inherent
     /// `impl` follows its type.
     ItemOrder,
+}
+
+impl Rule {
+    /// What a marker comment opens with, before the name of the rule.
+    pub(crate) const MARKER_OPEN: &str = "// cargo-playbook(";
+    /// What follows the name of the rule in a marker, before the reason.
+    pub(crate) const MARKER_CLOSE: &str = "): ";
+
+    /// The marker comment that exempts a file from the rule, without its
+    /// reason: `// cargo-playbook(<name>): `.
+    pub fn marker(self) -> String {
+        format!("{}{self}{}", Self::MARKER_OPEN, Self::MARKER_CLOSE)
+    }
 }
 
 /// A rule that reads one parsed file. A file that carries its marker is not

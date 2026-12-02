@@ -70,7 +70,10 @@ fn a_multiline_string_counts_every_line() {
 
 #[test]
 fn the_file_size_marker_with_a_reason_exempts_the_file() {
-    let text = format!("{}// file-size: generated table\n", constants(251));
+    let text = format!(
+        "{}// cargo-playbook(file-size): generated table\n",
+        constants(251)
+    );
 
     let findings = check_one(&text, Limits::DEFAULT).findings;
 
@@ -79,7 +82,7 @@ fn the_file_size_marker_with_a_reason_exempts_the_file() {
 
 #[test]
 fn a_marker_without_a_reason_does_not_exempt_the_file() {
-    let text = format!("{}// file-size:\n", constants(251));
+    let text = format!("{}// cargo-playbook(file-size):\n", constants(251));
 
     let findings = check_one(&text, Limits::DEFAULT).findings;
 
@@ -118,7 +121,7 @@ fn private_items_methods_reexports_and_modules_are_not_api() {
 #[test]
 fn the_file_api_marker_exempts_the_file() {
     let text = format!(
-        "{}// file-api: one function per operation
+        "{}// cargo-playbook(file-api): one function per operation
 ",
         functions(6, "pub")
     );
@@ -186,7 +189,10 @@ fn every_kind_of_visible_item_counts() {
 
 #[test]
 fn an_indented_marker_exempts_the_file() {
-    let text = format!("{}    // file-size: generated table\n", constants(251));
+    let text = format!(
+        "{}    // cargo-playbook(file-size): generated table\n",
+        constants(251)
+    );
 
     let findings = check_one(&text, Limits::DEFAULT).findings;
 
@@ -196,7 +202,7 @@ fn an_indented_marker_exempts_the_file() {
 #[test]
 fn a_marker_exempts_the_file_from_its_rule_only() {
     let text = format!(
-        "{}{}// file-size: generated\n",
+        "{}{}// cargo-playbook(file-size): generated\n",
         constants(251),
         functions(6, "pub")
     );
@@ -208,7 +214,8 @@ fn a_marker_exempts_the_file_from_its_rule_only() {
 
 #[test]
 fn a_marker_whose_reason_starts_with_a_space_does_not_exempt_the_file() {
-    let text = format!("{}// file-size:  generated\n", constants(251));
+    let text =
+        format!("{}// cargo-playbook(file-size):  generated\n", constants(251));
 
     let findings = check_one(&text, Limits::DEFAULT).findings;
 
@@ -218,7 +225,7 @@ fn a_marker_whose_reason_starts_with_a_space_does_not_exempt_the_file() {
 #[test]
 fn a_marker_after_code_on_its_line_does_not_exempt_the_file() {
     let text = format!(
-        "{}const LAST: u8 = 0; // file-size: generated\n",
+        "{}const LAST: u8 = 0; // cargo-playbook(file-size): generated\n",
         constants(251)
     );
 
@@ -239,7 +246,10 @@ fn an_item_visible_only_in_its_own_module_is_not_api() {
 
 #[test]
 fn a_marker_with_an_unknown_rule_name_does_not_exempt_the_file() {
-    let text = format!("{}// file-sise: generated table\n", constants(251));
+    let text = format!(
+        "{}// cargo-playbook(file-sise): generated table\n",
+        constants(251)
+    );
 
     let findings = check_one(&text, Limits::DEFAULT).findings;
 
@@ -249,7 +259,7 @@ fn a_marker_with_an_unknown_rule_name_does_not_exempt_the_file() {
 #[test]
 fn a_marker_inside_a_raw_string_of_the_test_module_does_not_exempt_the_file() {
     let fixture = "#[cfg(test)]\nmod tests {\n    const FIXTURE: &str = r#\"\n\
-                   // file-size: generated table\nconst ONE: u8 = 1;\n\"#;\n}\n";
+                   // cargo-playbook(file-size): generated table\nconst ONE: u8 = 1;\n\"#;\n}\n";
     let text = format!("{}{fixture}", constants(251));
 
     let findings = check_one(&text, Limits::DEFAULT).findings;
@@ -260,7 +270,7 @@ fn a_marker_inside_a_raw_string_of_the_test_module_does_not_exempt_the_file() {
 #[test]
 fn a_marker_inside_a_multiline_string_does_not_exempt_the_file() {
     let text = format!(
-        "{}const HELP: &str = \"\n// file-size: generated table\n\";\n",
+        "{}const HELP: &str = \"\n// cargo-playbook(file-size): generated table\n\";\n",
         constants(251)
     );
 
@@ -271,10 +281,21 @@ fn a_marker_inside_a_multiline_string_does_not_exempt_the_file() {
 
 #[test]
 fn a_marker_inside_a_block_comment_exempts_the_file() {
-    let text =
-        format!("{}/*\n// file-size: generated table\n*/\n", constants(251));
+    let text = format!(
+        "{}/*\n// cargo-playbook(file-size): generated table\n*/\n",
+        constants(251)
+    );
 
     let findings = check_one(&text, Limits::DEFAULT).findings;
 
     assert!(findings.is_empty());
+}
+
+#[test]
+fn a_marker_of_the_old_form_does_not_exempt_the_file() {
+    let text = format!("{}// file-size: generated table\n", constants(251));
+
+    let findings = check_one(&text, Limits::DEFAULT).findings;
+
+    check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
 }

@@ -1,6 +1,6 @@
 [package]
 name = "cargo-playbook"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Checks the shape of Rust source files: file size, the items a file exports, and the order of items"
 license = "MIT"

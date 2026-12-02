@@ -11,7 +11,7 @@ project, so a run over a workspace takes a fraction of a second.
 ## Install
 
 ```sh
-cargo install --locked --git https://github.com/niktimf/cargo-playbook --tag v0.1.0
+cargo install --locked --git https://github.com/niktimf/cargo-playbook --tag v0.2.0
 ```
 
 ## Use
@@ -74,21 +74,24 @@ Options:
 
 ## Exceptions
 
-A file that has to break a rule names the reason on a comment line of its
-own:
+A file that has to break a rule names the rule and the reason on a comment
+line of its own:
 
 ```rust
-// file-size: generated lookup table
-// file-api: the C ABI of the library, one function per operation
-// item-order: generated bindings keep the order of the C header
-// syntax: gen blocks are unstable
+// cargo-playbook(file-size): generated lookup table
+// cargo-playbook(file-api): the C ABI, one function per operation
+// cargo-playbook(item-order): generated bindings keep the order of the C header
+// cargo-playbook(syntax): gen blocks are unstable
 ```
 
-A marker without a reason does not count. A marker is a comment: a line
-inside a string literal, such as test data that shows a marker, does not
-count, while a marker line inside a block comment does. The `syntax`
-marker exempts the file from the `syntax` rule only: the rules it does not
-exempt with their own markers are listed as not checked.
+A marker without a reason does not count. An ordinary comment that starts
+with the name of a rule, like `// file-size: in bytes`, is not a marker;
+neither is the form `// file-size: <reason>` that versions before 0.2.0
+read. A marker is a comment: a line inside a string literal, such as test
+data that shows a marker, does not count, while a marker line inside a
+block comment does. The `syntax` marker exempts the file from the
+`syntax` rule only: the rules it does not exempt with their own markers
+are listed as not checked.
 
 ## Configuration
 

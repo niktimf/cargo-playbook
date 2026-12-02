@@ -9,7 +9,7 @@ use super::tokens::Token;
 use crate::rule::Rule;
 
 /// The rules a file exempts itself from: a comment line
-/// `// <rule>: <reason>` with a reason names each of them.
+/// `// cargo-playbook(<rule>): <reason>` with a reason names each of them.
 pub(crate) struct Markers(HashSet<Rule>);
 
 impl Markers {
@@ -44,12 +44,12 @@ impl Markers {
         Self(rules)
     }
 
-    /// The rule `line` names when it reads `// <rule>: <reason>`. A comment
-    /// whose name is not a rule, like `// note: ...`, is an ordinary
-    /// comment, not a broken marker.
+    /// The rule `line` names when it reads
+    /// `// cargo-playbook(<rule>): <reason>`. A name that is not a rule
+    /// makes the line an ordinary comment, not a broken marker.
     fn named_rule(line: &str) -> Option<Rule> {
-        let comment = line.trim_start().strip_prefix("// ")?;
-        let (name, reason) = comment.split_once(": ")?;
+        let marker = line.trim_start().strip_prefix(Rule::MARKER_OPEN)?;
+        let (name, reason) = marker.split_once(Rule::MARKER_CLOSE)?;
         let has_reason = reason.starts_with(|c: char| !c.is_whitespace());
         has_reason.then_some(name)?.parse().ok()
     }

@@ -6,7 +6,7 @@ use assert2::{assert, check};
 use tempfile::TempDir;
 
 const ORDER_BROKEN: &str = "fn caller() {\n    helper();\n}\nfn helper() {}\n";
-const GEN_MARKED: &str = "// syntax: gen blocks are unstable\nfn numbers() {\n    \
+const GEN_MARKED: &str = "// cargo-playbook(syntax): gen blocks are unstable\nfn numbers() {\n    \
                           let _ = gen { yield 1; };\n}\n";
 
 fn workspace(files: &[(&str, &str)]) -> TempDir {
@@ -210,7 +210,10 @@ fn the_rules_list_names_every_rule_and_its_marker() {
     let listing = stdout(&output);
     check!(output.status.code() == Some(0));
     check!(listing.contains("item-order\n"));
-    check!(listing.contains("exempt a file: // file-size: <reason>"));
+    check!(
+        listing
+            .contains("exempt a file: // cargo-playbook(file-size): <reason>")
+    );
 }
 
 #[test]

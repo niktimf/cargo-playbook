@@ -123,7 +123,7 @@ fn names_in_comments_and_strings_are_not_uses() {
 #[test]
 fn the_item_order_marker_exempts_the_file() {
     let text = "fn caller() {\n    helper();\n}\n\
-                // item-order: kept as written\nfn helper() {}\n";
+                // cargo-playbook(item-order): kept as written\nfn helper() {}\n";
 
     let findings = order_findings(text);
 

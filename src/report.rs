@@ -135,6 +135,6 @@ pub(crate) fn write_rules(out: &mut impl Write) -> io::Result<()> {
         .into_iter()
         .try_for_each(|Description { rule, summary }| {
             writeln!(out, "{rule}\n    {summary}")?;
-            writeln!(out, "    exempt a file: // {rule}: <reason>")
+            writeln!(out, "    exempt a file: {}<reason>", rule.marker())
         })
 }
