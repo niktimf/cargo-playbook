@@ -41,17 +41,38 @@ impl Mention<'_> {
     }
 }
 
-/// What a use refers to: a free function is called, a type is named.
+/// A declaration a use refers to: a free function is called, a type is
+/// named.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Declaration {
-    /// A free function: a method call `.name` and a field `name:` are not
-    /// uses.
-    Function,
-    /// A type: a variant or associated item `Enum::Name` is not a use.
-    Type,
+enum Declaration<'a> {
+    /// A free function and its name: a method call `.name` and a field
+    /// `name:` are not uses.
+    Function(&'a str),
+    /// A type and its name: a variant or associated item `Enum::Name` is
+    /// not a use.
+    Type(&'a str),
 }
 
-impl Declaration {
+impl<'a> Declaration<'a> {
+    /// The declaration an item of `kind` makes: a type or a free function.
+    fn of(kind: &'a Kind) -> Option<Self> {
+        match kind {
+            Kind::Fn(name) => Some(Self::Function(name)),
+            Kind::Type(name) => Some(Self::Type(name)),
+            Kind::InherentImpl(_)
+            | Kind::TraitImpl(_)
+            | Kind::Use
+            | Kind::Other => None,
+        }
+    }
+
+    /// The declared name.
+    const fn name(self) -> &'a str {
+        match self {
+            Self::Function(name) | Self::Type(name) => name,
+        }
+    }
+
     /// Whether the declaration has to stand above an item of kind `user`
     /// that uses it. A `use` declaration names items without using them.
     /// A free function used only by types and `impl` blocks may stand below
@@ -59,18 +80,18 @@ impl Declaration {
     /// after all types and `impl` blocks.
     const fn must_precede(self, user: &Kind) -> bool {
         match self {
-            Self::Function => matches!(user, Kind::Fn(_)),
-            Self::Type => !matches!(user, Kind::Use),
+            Self::Function(_) => matches!(user, Kind::Fn(_)),
+            Self::Type(_) => !matches!(user, Kind::Use),
         }
     }
 
     /// Whether `mention` of the declared name uses the declaration.
     const fn is_used_by(self, mention: &Mention<'_>) -> bool {
         match self {
-            Self::Function => {
+            Self::Function(_) => {
                 !mention.follows_dot() && !mention.precedes_colon()
             }
-            Self::Type => !mention.follows_path(),
+            Self::Type(_) => !mention.follows_path(),
         }
     }
 }
@@ -117,9 +138,8 @@ impl<'a> Entry<'a> {
         span.start().line
     }
 
-    /// The line of the first use of `name`, a declaration of the given
-    /// kind, in the item.
-    fn first_use(&self, name: &str, declaration: Declaration) -> Option<usize> {
+    /// The line of the first use of `declaration` in the item.
+    fn first_use(&self, declaration: Declaration<'_>) -> Option<usize> {
         self.tokens.iter().enumerate().find_map(|(at, token)| {
             let Token::Ident { name: word, line } = token else {
                 return None;
@@ -127,13 +147,15 @@ impl<'a> Entry<'a> {
             let before = self.tokens.get(..at)?;
             let after = self.tokens.get(at + 1..)?;
             let mention = Mention { before, after };
-            (word == name && declaration.is_used_by(&mention)).then_some(*line)
+            let used =
+                word == declaration.name() && declaration.is_used_by(&mention);
+            used.then_some(*line)
         })
     }
 
-    /// Whether the item uses `name`, a declaration of the given kind.
-    fn uses(&self, name: &str, declaration: Declaration) -> bool {
-        self.first_use(name, declaration).is_some()
+    /// Whether the item uses `declaration`.
+    fn uses(&self, declaration: Declaration<'_>) -> bool {
+        self.first_use(declaration).is_some()
     }
 
     fn is_impl_of(&self, name: &str) -> bool {
@@ -195,29 +217,36 @@ impl<'a> Entries<'a> {
         };
         self.declaration_with_impls(at)
             .iter()
-            .any(|entry| entry.uses(user_name, Declaration::Type))
+            .any(|entry| entry.uses(Declaration::Type(user_name)))
+    }
+
+    /// The line where `user` uses `declaration`, the item at `at`, when the
+    /// declaration has to stand above it. A use by an item the declaration
+    /// names back does not count.
+    fn use_above(
+        &self,
+        at: usize,
+        user: &Entry<'_>,
+        declaration: Declaration<'_>,
+    ) -> Option<usize> {
+        if !declaration.must_precede(&user.kind) {
+            return None;
+        }
+        let line = user.first_use(declaration)?;
+        (!self.names_back(at, user)).then_some(line)
     }
 
     /// The finding when the type or function at `at` is declared below an
     /// item that uses it.
     fn declared_below_use(&self, at: usize) -> Option<Finding> {
         let entry = self.entries.get(at)?;
-        let (declaration, name) = match &entry.kind {
-            Kind::Fn(name) => (Declaration::Function, name),
-            Kind::Type(name) => (Declaration::Type, name),
-            Kind::InherentImpl(_)
-            | Kind::TraitImpl(_)
-            | Kind::Use
-            | Kind::Other => return None,
-        };
-        let user = self
+        let declaration = Declaration::of(&entry.kind)?;
+        let first_use = self
             .entries
             .get(..at)?
             .iter()
-            .filter(|user| declaration.must_precede(&user.kind))
-            .filter(|user| user.uses(name, declaration))
-            .find(|user| !self.names_back(at, user))?;
-        let first_use = user.first_use(name, declaration)?;
+            .find_map(|user| self.use_above(at, user, declaration))?;
+        let name = declaration.name();
         Some(Finding {
             line: entry.line,
             rule: Rule::ItemOrder,
