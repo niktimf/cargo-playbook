@@ -30,7 +30,8 @@ Rust, ровно одним finding-ом правила `syntax`. Строка f
 
 #### Scenario: Маркер правила убирает его из непроверенных
 - **WHEN** файл не разбирается и содержит маркеры
-  `// syntax: gen blocks are unstable` и `// file-size: generated`
+  `// cargo-playbook(syntax): gen blocks are unstable` и
+  `// cargo-playbook(file-size): generated`
 - **THEN** непроверенными перечислены только `file-api` и `item-order`
 
 ### Requirement: Маркер `syntax` снимает только finding `syntax`
@@ -38,7 +39,8 @@ Rust, ровно одним finding-ом правила `syntax`. Строка f
 разбирается, и SHALL NOT убирать остальные правила из непроверенных.
 
 #### Scenario: Файл с синтаксисом, которого парсер не знает
-- **WHEN** файл содержит маркер `// syntax: gen blocks are unstable` и
-  функцию с блоком `gen { yield 1; }`
+- **WHEN** файл содержит маркер
+  `// cargo-playbook(syntax): gen blocks are unstable` и функцию с
+  блоком `gen { yield 1; }`
 - **THEN** у файла нет findings, а непроверенными перечислены
   `file-size`, `file-api` и `item-order`
