@@ -57,14 +57,18 @@ Options:
   functions, types, traits, constants and statics with `pub`, `pub(crate)`
   or `pub(super)`. Methods, `pub use` and `pub mod` do not count, so a
   `lib.rs` or `mod.rs` that only declares and re-exports passes.
-- `item-order`: a type is declared above the first item that uses it (a
-  field, a signature, a body), a free function above the first function
-  that calls it, and an inherent `impl` follows its type with only other
-  `impl` blocks of that type in between. Two types that use each other may
-  come in either order. A method call `.name`, a field `name:` and a path
-  `Other::Name` are not uses. Clippy's `arbitrary_source_item_ordering`
-  puts free functions after all types and `impl` blocks, so a function
-  used only by `impl` blocks may stand below them.
+- `item-order`: a type is declared above the first type, `impl` or free
+  function that uses it (a field, a signature, a body), a free function
+  above the first function that calls it, and an inherent `impl` follows
+  its type with only other `impl` blocks of that type in between. Two
+  types that use each other may come in either order. A method call
+  `.name`, a field `name:` and a path `Other::Name` are not uses. The
+  rule follows the groups of Clippy's `arbitrary_source_item_ordering`:
+  constants, statics, macro definitions, modules and `extern` blocks come
+  before all types and `impl` blocks, so they may use a type declared
+  below them, and free functions come after them, so a function used only
+  by `impl` blocks may stand below them. A macro call is ordered by the
+  items it expands to, so a type it uses stands above it.
 - `syntax`: the file parses. The other rules need the syntax tree, so for
   a file that does not parse they are reported as not checked.
 

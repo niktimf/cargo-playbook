@@ -10,9 +10,9 @@
 
 ### Requirement: Тип объявлен выше первого использования
 Если `struct`, `enum`, `union`, трейт, псевдоним трейта или псевдоним
-типа объявлен ниже элемента верхнего уровня, который его использует,
-`cargo playbook` SHALL сообщать finding `item-order` на строке имени
-типа с текстом
+типа объявлен ниже типа, `impl` или свободной функции, которые его
+используют, `cargo playbook` SHALL сообщать finding `item-order` на
+строке имени типа с текстом
 `<имя> is declared below its first use at line <строка использования>`.
 
 #### Scenario: Тип ошибки ниже метода, который его возвращает
@@ -61,6 +61,35 @@
 #### Scenario: Объявление `use`
 - **WHEN** `use self::Detail as Alias;` стоит выше `struct Detail`, а
   других упоминаний `Detail` выше объявления нет
+- **THEN** у файла нет findings
+
+### Requirement: Тип может стоять ниже `const`, `static`, `macro_rules!` и `mod`
+`const`, `static`, определение макроса (`macro_rules!`), модуль, `extern
+crate` и блок `extern`, которые используют тип, объявленный ниже, SHALL
+NOT давать finding
+`item-order`: clippy `arbitrary_source_item_ordering` ставит эти элементы
+выше типов, и тип над ними нарушил бы его порядок. Вызов макроса на месте
+элемента SHALL считаться использованием: clippy упорядочивает элементы, в
+которые он раскрывается.
+
+#### Scenario: Константа выше своего типа
+- **WHEN** `pub const DEFAULT: Limit = Limit(5);` стоит выше
+  `pub struct Limit(pub u8);`
+- **THEN** у файла нет findings
+
+#### Scenario: Определение макроса выше типа
+- **WHEN** `macro_rules! limit` с телом `Limit(5)` стоит выше
+  `pub struct Limit(pub u8);`
+- **THEN** у файла нет findings
+
+#### Scenario: Вызов макроса выше типа
+- **WHEN** вызов `make_fn!(five, Limit);`, который раскрывается в
+  функцию, стоит выше `pub struct Limit(pub u8);`
+- **THEN** у файла finding `item-order` на строке `pub struct Limit`
+
+#### Scenario: Модуль выше типа
+- **WHEN** `pub mod make { use super::*; .. }` с функцией, которая
+  возвращает `Limit(5)`, стоит выше `pub struct Limit(pub u8);`
 - **THEN** у файла нет findings
 
 ### Requirement: Типы, которые используют друг друга, стоят в любом порядке

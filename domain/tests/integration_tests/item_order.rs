@@ -176,3 +176,45 @@ fn a_finding_points_at_the_name_below_doc_comments_and_attributes() {
 
     check!(let [Finding { line: 7, rule: Rule::ItemOrder, .. }] = findings.as_slice());
 }
+
+#[test]
+fn a_constant_may_use_a_type_declared_below_it() {
+    let text =
+        "pub const DEFAULT: Limit = Limit(5);\n\npub struct Limit(pub u8);\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_macro_definition_may_use_a_type_declared_below_it() {
+    let text = "macro_rules! limit {\n    () => {\n        Limit(5)\n    };\n}\n\n\
+                pub struct Limit(pub u8);\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_module_may_use_a_type_declared_below_it() {
+    let text = "pub mod make {\n    use super::*;\n\n    \
+                pub const fn five() -> Limit {\n        Limit(5)\n    }\n}\n\n\
+                pub struct Limit(pub u8);\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_macro_call_above_the_type_it_uses_is_reported() {
+    let text = "macro_rules! make_fn {\n    ($name:ident, $ty:ty) => {\n        \
+                pub fn $name() -> $ty {\n            todo!()\n        }\n    };\n}\n\n\
+                make_fn!(five, Limit);\n\npub struct Limit(pub u8);\n";
+
+    let findings = order_findings(text);
+
+    check!(let [Finding { line: 11, rule: Rule::ItemOrder, .. }] = findings.as_slice());
+}

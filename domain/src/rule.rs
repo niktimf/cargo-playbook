@@ -44,9 +44,9 @@ impl Rule {
                  and `pub mod` do not count"
             }
             Self::ItemOrder => {
-                "a type is declared above the first item that uses it, a free \
-                 function above the first function that calls it, and an \
-                 inherent `impl` follows its type"
+                "a type is declared above the first type, `impl` or function \
+                 that uses it, a free function above the first function that \
+                 calls it, and an inherent `impl` follows its type"
             }
         }
     }

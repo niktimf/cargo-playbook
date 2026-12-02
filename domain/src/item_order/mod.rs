@@ -62,6 +62,7 @@ impl<'a> Declaration<'a> {
             Kind::InherentImpl(_)
             | Kind::TraitImpl(_)
             | Kind::Use
+            | Kind::MacroCall
             | Kind::Other => None,
         }
     }
@@ -75,13 +76,17 @@ impl<'a> Declaration<'a> {
 
     /// Whether the declaration has to stand above an item of kind `user`
     /// that uses it. A `use` declaration names items without using them.
-    /// A free function used only by types and `impl` blocks may stand below
-    /// them: clippy's `arbitrary_source_item_ordering` puts free functions
-    /// after all types and `impl` blocks.
+    /// The rest follows the groups of clippy's
+    /// `arbitrary_source_item_ordering`: constants, statics, macro
+    /// definitions and modules come before all types and `impl` blocks, so
+    /// they may use a type declared below them, and free functions come
+    /// after them, so a function used only by types and `impl` blocks may
+    /// stand below them. A macro call is ordered by the items it expands
+    /// to, so it uses a type like any of them.
     const fn must_precede(self, user: &Kind) -> bool {
         match self {
             Self::Function(_) => matches!(user, Kind::Fn(_)),
-            Self::Type(_) => !matches!(user, Kind::Use),
+            Self::Type(_) => !matches!(user, Kind::Use | Kind::Other),
         }
     }
 

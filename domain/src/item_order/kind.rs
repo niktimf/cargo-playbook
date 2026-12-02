@@ -19,7 +19,11 @@ pub(super) enum Kind {
     TraitImpl(Option<String>),
     /// A `use` declaration, which names items without using them.
     Use,
-    /// Any other item: a constant, a static, a module, a macro.
+    /// A macro call in the place of an item, such as `link!(..)`. Clippy
+    /// orders the items it expands to, not the call.
+    MacroCall,
+    /// Any other item: a constant, a static, a macro definition, a module,
+    /// an `extern crate` or an `extern` block.
     Other,
 }
 
@@ -43,6 +47,7 @@ impl Kind {
                 }
             }
             Item::Use(_) => Self::Use,
+            Item::Macro(item) if item.ident.is_none() => Self::MacroCall,
             Item::Const(_)
             | Item::ExternCrate(_)
             | Item::ForeignMod(_)
@@ -85,6 +90,7 @@ impl Kind {
             Self::InherentImpl(_)
             | Self::TraitImpl(_)
             | Self::Use
+            | Self::MacroCall
             | Self::Other => None,
         }
     }
