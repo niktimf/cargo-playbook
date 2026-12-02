@@ -119,6 +119,11 @@ impl<'a> Entry<'a> {
         })
     }
 
+    /// Whether the item uses `name`, a declaration of the given kind.
+    fn uses(&self, name: &str, declaration: Declaration) -> bool {
+        self.first_use(name, declaration).is_some()
+    }
+
     fn is_impl_of(&self, name: &str) -> bool {
         matches!(
             &self.kind,
@@ -152,6 +157,23 @@ impl<'a> Entries<'a> {
         Self { entries, declared }
     }
 
+    /// The declaration at `at` and the `impl` blocks of its name right
+    /// after it.
+    fn declaration_with_impls(&self, at: usize) -> &[Entry<'a>] {
+        let entries = self.entries.get(at..).unwrap_or_default();
+        let Some((declaration, after)) = entries.split_first() else {
+            return &[];
+        };
+        let Some(name) = declaration.kind.declared_name() else {
+            return &[];
+        };
+        let impls = after
+            .iter()
+            .take_while(|entry| entry.is_impl_of(name))
+            .count();
+        entries.get(..=impls).unwrap_or_default()
+    }
+
     /// Whether the declaration at `at` or the `impl` blocks right after it
     /// name `user` back: two types that use each other cannot both come
     /// first.
@@ -159,23 +181,9 @@ impl<'a> Entries<'a> {
         let Kind::Type(user_name) = &user.kind else {
             return false;
         };
-        let Some(name) = self
-            .entries
-            .get(at)
-            .and_then(|entry| entry.kind.declared_name())
-        else {
-            return false;
-        };
-        self.entries
+        self.declaration_with_impls(at)
             .iter()
-            .skip(at)
-            .enumerate()
-            .take_while(|(offset, entry)| {
-                *offset == 0 || entry.is_impl_of(name)
-            })
-            .any(|(_, entry)| {
-                entry.first_use(user_name, Declaration::Type).is_some()
-            })
+            .any(|entry| entry.uses(user_name, Declaration::Type))
     }
 
     /// The finding when the type or function at `at` is declared below an
