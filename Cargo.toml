@@ -27,7 +27,9 @@ toml = "1.2.3"
 walkdir = "2.5.1"
 
 [dev-dependencies]
+assert_cmd = "2.2.2"
 assert2.workspace = true
+predicates = { version = "3.1.4", default-features = false }
 tempfile = "3.27.0"
 
 [workspace]

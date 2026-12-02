@@ -1,8 +1,10 @@
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Output};
 
-use assert2::{assert, check};
+use assert_cmd::assert::Assert;
+use assert_cmd::cargo::cargo_bin_cmd;
+use assert2::assert;
+use predicates::str::contains;
 use tempfile::TempDir;
 
 const ORDER_BROKEN: &str = "fn caller() {\n    helper();\n}\nfn helper() {}\n";
@@ -19,18 +21,19 @@ fn workspace(files: &[(&str, &str)]) -> TempDir {
     dir
 }
 
-fn run(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_cargo-playbook"))
+/// `cargo playbook` run on `root` with `args`.
+fn run(root: &Path, args: &[&str]) -> Assert {
+    cargo_bin_cmd!("cargo-playbook")
         .arg("playbook")
         .arg("--root")
         .arg(root)
         .args(args)
-        .output()
-        .unwrap()
+        .assert()
 }
 
-fn stdout(output: &Output) -> String {
-    String::from_utf8_lossy(&output.stdout).into_owned()
+/// The standard output of a run, as text.
+fn stdout(result: &Assert) -> String {
+    String::from_utf8_lossy(&result.get_output().stdout).into_owned()
 }
 
 fn constants(count: usize) -> String {
@@ -44,12 +47,10 @@ fn constants(count: usize) -> String {
 fn a_clean_workspace_exits_with_zero() {
     let dir = workspace(&[("src/lib.rs", "pub fn one() {}\n")]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    check!(output.status.code() == Some(0));
-    check!(
-        stdout(&output)
-            == "cargo playbook: 1 files checked, findings: 0, unchecked rules: 0\n"
+    result.code(0).stdout(
+        "cargo playbook: 1 files checked, findings: 0, unchecked rules: 0\n",
     );
 }
 
@@ -57,12 +58,11 @@ fn a_clean_workspace_exits_with_zero() {
 fn a_finding_names_its_file_line_and_rule_and_exits_with_one() {
     let dir = workspace(&[("src/lib.rs", ORDER_BROKEN)]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    check!(output.status.code() == Some(1));
-    check!(stdout(&output).contains(
+    result.code(1).stdout(contains(
         "src/lib.rs:4: helper is declared below its first use at line 2 \
-         [item-order]"
+         [item-order]",
     ));
 }
 
@@ -76,12 +76,11 @@ fn limits_from_the_manifest_apply() {
         ("src/lib.rs", "const ONE: u8 = 1;\nconst TWO: u8 = 2;\n"),
     ]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    check!(output.status.code() == Some(1));
-    check!(
-        stdout(&output).contains("2 code lines, the limit is 1 [file-size]")
-    );
+    result
+        .code(1)
+        .stdout(contains("2 code lines, the limit is 1 [file-size]"));
 }
 
 #[test]
@@ -95,9 +94,9 @@ fn the_command_line_overrides_the_manifest() {
         ("src/lib.rs", "const ONE: u8 = 1;\nconst TWO: u8 = 2;\n"),
     ]);
 
-    let output = run(dir.path(), &["--max-code-lines", "2"]);
+    let result = run(dir.path(), &["--max-code-lines", "2"]);
 
-    check!(output.status.code() == Some(0));
+    result.code(0);
 }
 
 #[test]
@@ -107,10 +106,9 @@ fn an_unknown_setting_fails_the_run() {
         ("src/lib.rs", "pub fn one() {}\n"),
     ]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    check!(output.status.code() == Some(2));
-    check!(String::from_utf8_lossy(&output.stderr).contains("unknown field"));
+    result.code(2).stderr(contains("unknown field"));
 }
 
 #[test]
@@ -120,10 +118,9 @@ fn a_zero_limit_fails_the_run() {
         ("src/lib.rs", "pub fn one() {}\n"),
     ]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    check!(output.status.code() == Some(2));
-    check!(String::from_utf8_lossy(&output.stderr).contains("nonzero"));
+    result.code(2).stderr(contains("nonzero"));
 }
 
 #[test]
@@ -137,12 +134,10 @@ fn build_output_hidden_directories_and_files_outside_src_are_skipped() {
         ("build.rs", broken),
     ]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    check!(output.status.code() == Some(0));
-    check!(
-        stdout(&output)
-            == "cargo playbook: 1 files checked, findings: 0, unchecked rules: 0\n"
+    result.code(0).stdout(
+        "cargo playbook: 1 files checked, findings: 0, unchecked rules: 0\n",
     );
 }
 
@@ -150,10 +145,10 @@ fn build_output_hidden_directories_and_files_outside_src_are_skipped() {
 fn the_json_report_lists_every_finding() {
     let dir = workspace(&[("src/lib.rs", ORDER_BROKEN)]);
 
-    let output = run(dir.path(), &["--format", "json"]);
+    let result = run(dir.path(), &["--format", "json"]);
 
     let report: serde_json::Value =
-        serde_json::from_slice(&output.stdout).unwrap();
+        serde_json::from_slice(&result.get_output().stdout).unwrap();
     assert!(
         report
             == serde_json::json!({
@@ -173,14 +168,12 @@ fn the_json_report_lists_every_finding() {
 fn rules_a_marked_file_could_not_run_are_listed_and_the_run_passes() {
     let dir = workspace(&[("src/lib.rs", GEN_MARKED)]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    check!(output.status.code() == Some(0));
-    check!(
-        stdout(&output)
-            == "src/lib.rs: file-size, file-api, item-order not checked: the \
-                file does not parse\ncargo playbook: 1 files checked, \
-                findings: 0, unchecked rules: 3\n"
+    result.code(0).stdout(
+        "src/lib.rs: file-size, file-api, item-order not checked: the file \
+         does not parse\ncargo playbook: 1 files checked, findings: 0, \
+         unchecked rules: 3\n",
     );
 }
 
@@ -188,10 +181,10 @@ fn rules_a_marked_file_could_not_run_are_listed_and_the_run_passes() {
 fn the_json_report_lists_unchecked_rules() {
     let dir = workspace(&[("src/lib.rs", GEN_MARKED)]);
 
-    let output = run(dir.path(), &["--format", "json"]);
+    let result = run(dir.path(), &["--format", "json"]);
 
     let report: serde_json::Value =
-        serde_json::from_slice(&output.stdout).unwrap();
+        serde_json::from_slice(&result.get_output().stdout).unwrap();
     assert!(
         report["unchecked"]
             == serde_json::json!([{
@@ -205,15 +198,14 @@ fn the_json_report_lists_unchecked_rules() {
 fn the_rules_list_names_every_rule_and_its_marker() {
     let dir = workspace(&[]);
 
-    let output = run(dir.path(), &["--rules"]);
+    let result = run(dir.path(), &["--rules"]);
 
-    let listing = stdout(&output);
-    check!(output.status.code() == Some(0));
-    check!(listing.contains("item-order\n"));
-    check!(
-        listing
-            .contains("exempt a file: // cargo-playbook(file-size): <reason>")
-    );
+    result
+        .code(0)
+        .stdout(contains("item-order\n"))
+        .stdout(contains(
+            "exempt a file: // cargo-playbook(file-size): <reason>",
+        ));
 }
 
 #[test]
@@ -225,11 +217,10 @@ fn files_in_nested_src_directories_are_checked() {
         ("domain/src/lib.rs", clean),
     ]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    check!(
-        stdout(&output)
-            == "cargo playbook: 3 files checked, findings: 0, unchecked rules: 0\n"
+    result.stdout(
+        "cargo playbook: 3 files checked, findings: 0, unchecked rules: 0\n",
     );
 }
 
@@ -238,9 +229,9 @@ fn files_are_reported_in_the_order_of_their_paths() {
     let dir =
         workspace(&[("src/b.rs", ORDER_BROKEN), ("src/a.rs", ORDER_BROKEN)]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    let report = stdout(&output);
+    let report = stdout(&result);
     let files: Vec<&str> = report
         .lines()
         .filter_map(|line| line.split_once(':'))
@@ -257,12 +248,12 @@ fn a_file_that_is_not_utf8_fails_the_run() {
     fs::create_dir_all(&source).unwrap();
     fs::write(source.join("lib.rs"), [0xff, 0xfe]).unwrap();
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    check!(output.status.code() == Some(2));
-    check!(stderr.contains("reading"));
-    check!(stderr.contains("src/lib.rs"));
+    result
+        .code(2)
+        .stderr(contains("reading"))
+        .stderr(contains("src/lib.rs"));
 }
 
 #[test]
@@ -270,12 +261,9 @@ fn without_a_manifest_the_default_line_limit_applies() {
     let text = constants(251);
     let dir = workspace(&[("src/lib.rs", &text)]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    check!(
-        stdout(&output)
-            .contains("251 code lines, the limit is 250 [file-size]")
-    );
+    result.stdout(contains("251 code lines, the limit is 250 [file-size]"));
 }
 
 #[test]
@@ -288,18 +276,18 @@ fn a_workspace_limit_wins_over_a_package_limit() {
         ("src/lib.rs", "const ONE: u8 = 1;\nconst TWO: u8 = 2;\n"),
     ]);
 
-    let output = run(dir.path(), &[]);
+    let result = run(dir.path(), &[]);
 
-    check!(output.status.code() == Some(0));
+    result.code(0);
 }
 
 #[test]
 fn a_zero_limit_on_the_command_line_fails_the_run() {
     let dir = workspace(&[("src/lib.rs", "pub fn one() {}\n")]);
 
-    let output = run(dir.path(), &["--max-code-lines", "0"]);
+    let result = run(dir.path(), &["--max-code-lines", "0"]);
 
-    check!(output.status.code() == Some(2));
+    result.code(2);
 }
 
 #[test]
@@ -308,10 +296,10 @@ fn the_findings_of_a_file_follow_the_order_of_the_rules() {
                 pub fn helper() {}\n";
     let dir = workspace(&[("src/lib.rs", text)]);
 
-    let output =
+    let result =
         run(dir.path(), &["--max-code-lines", "1", "--max-visible-items", "1"]);
 
-    let report = stdout(&output);
+    let report = stdout(&result);
     let rules: Vec<&str> = report
         .lines()
         .filter(|line| line.starts_with("src/lib.rs:"))
