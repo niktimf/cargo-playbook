@@ -6,6 +6,8 @@ use assert2::{assert, check};
 use tempfile::TempDir;
 
 const ORDER_BROKEN: &str = "fn caller() {\n    helper();\n}\nfn helper() {}\n";
+const GEN_MARKED: &str = "// syntax: gen blocks are unstable\nfn numbers() {\n    \
+                          let _ = gen { yield 1; };\n}\n";
 
 fn workspace(files: &[(&str, &str)]) -> TempDir {
     let dir = tempfile::tempdir().unwrap();
@@ -38,7 +40,10 @@ fn a_clean_workspace_exits_with_zero() {
     let output = run(dir.path(), &[]);
 
     check!(output.status.code() == Some(0));
-    check!(stdout(&output) == "cargo playbook: 1 files checked, findings: 0\n");
+    check!(
+        stdout(&output)
+            == "cargo playbook: 1 files checked, findings: 0, unchecked rules: 0\n"
+    );
 }
 
 #[test]
@@ -128,7 +133,10 @@ fn build_output_hidden_directories_and_files_outside_src_are_skipped() {
     let output = run(dir.path(), &[]);
 
     check!(output.status.code() == Some(0));
-    check!(stdout(&output) == "cargo playbook: 1 files checked, findings: 0\n");
+    check!(
+        stdout(&output)
+            == "cargo playbook: 1 files checked, findings: 0, unchecked rules: 0\n"
+    );
 }
 
 #[test]
@@ -149,7 +157,40 @@ fn the_json_report_lists_every_finding() {
                     "rule": "item-order",
                     "message": "helper is declared below its first use at line 2",
                 }],
+                "unchecked": [],
             })
+    );
+}
+
+#[test]
+fn rules_a_marked_file_could_not_run_are_listed_and_the_run_passes() {
+    let dir = workspace(&[("src/lib.rs", GEN_MARKED)]);
+
+    let output = run(dir.path(), &[]);
+
+    check!(output.status.code() == Some(0));
+    check!(
+        stdout(&output)
+            == "src/lib.rs: file-size, file-api, item-order not checked: the \
+                file does not parse\ncargo playbook: 1 files checked, \
+                findings: 0, unchecked rules: 3\n"
+    );
+}
+
+#[test]
+fn the_json_report_lists_unchecked_rules() {
+    let dir = workspace(&[("src/lib.rs", GEN_MARKED)]);
+
+    let output = run(dir.path(), &["--format", "json"]);
+
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        report["unchecked"]
+            == serde_json::json!([{
+                "file": "src/lib.rs",
+                "rules": ["file-size", "file-api", "item-order"],
+            }])
     );
 }
 

@@ -33,12 +33,14 @@ fn execute(args: &Args) -> Result<Outcome> {
             let full = args.root.join(&path);
             let text = fs::read_to_string(&full)
                 .with_context(|| format!("reading {}", full.display()))?;
-            let findings = check(&text, limits);
-            Ok(Checked { path, findings })
+            let report = check(&text, limits);
+            Ok(Checked { path, report })
         })
         .collect::<Result<Vec<_>>>()?;
     report::write(&mut stdout, args.format, &checked)?;
-    let clean = checked.iter().all(|file| file.findings.is_empty());
+    // Unchecked rules do not fail the run: the file carries the `syntax`
+    // marker, or it already has a `syntax` finding.
+    let clean = checked.iter().all(|file| file.report.findings.is_empty());
     Ok(if clean {
         Outcome::Clean
     } else {

@@ -52,6 +52,42 @@ impl Default for Limits {
     }
 }
 
+/// What one rule gives for a file.
+#[derive(Debug)]
+enum Verdict {
+    /// The rule ran: the places where the file breaks it.
+    Ran(Vec<Finding>),
+    /// The rule needs a syntax tree, and the file does not parse.
+    NotRun(Rule),
+}
+
+/// What the check of one file found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileReport {
+    /// The places where the file breaks a rule.
+    pub findings: Vec<Finding>,
+    /// The rules that could not run because the file does not parse. A
+    /// rule the file exempts with its marker is not listed.
+    pub unchecked: Vec<Rule>,
+}
+
+impl FileReport {
+    /// This report with what one more rule gave.
+    fn with(mut self, verdict: Verdict) -> Self {
+        match verdict {
+            Verdict::Ran(findings) => self.findings.extend(findings),
+            Verdict::NotRun(rule) => self.unchecked.push(rule),
+        }
+        self
+    }
+}
+
+impl FromIterator<Verdict> for FileReport {
+    fn from_iter<I: IntoIterator<Item = Verdict>>(verdicts: I) -> Self {
+        verdicts.into_iter().fold(Self::default(), Self::with)
+    }
+}
+
 /// One file and the limits it is checked against: everything the rules
 /// read.
 struct FileCheck<'a> {
@@ -66,24 +102,31 @@ impl FileCheck<'_> {
         is_marked(self.text, rule)
     }
 
-    /// The findings of `rule` in the file.
-    fn findings(&self, rule: Rule) -> Vec<Finding> {
+    /// What `rule` gives for the file.
+    fn verdict(&self, rule: Rule) -> Verdict {
         match (&self.parsed, rule) {
-            (Err(error), Rule::Syntax) => vec![Finding::syntax(error)],
-            // A file that parses keeps the syntax rule; without a syntax
-            // tree the other rules cannot be checked.
-            (Ok(_), Rule::Syntax) | (Err(_), _) => Vec::new(),
+            (Err(error), Rule::Syntax) => {
+                Verdict::Ran(vec![Finding::syntax(error)])
+            }
+            (Ok(_), Rule::Syntax) => Verdict::Ran(Vec::new()),
+            (Err(_), _) => Verdict::NotRun(rule),
             (Ok(source), Rule::FileSize) => {
-                size::code_lines(source, self.limits.code_lines)
+                let findings = size::code_lines(source, self.limits.code_lines)
                     .into_iter()
-                    .collect()
+                    .collect();
+                Verdict::Ran(findings)
             }
             (Ok(source), Rule::FileApi) => {
-                size::visible_items(source, self.limits.visible_items)
-                    .into_iter()
-                    .collect()
+                let findings =
+                    size::visible_items(source, self.limits.visible_items)
+                        .into_iter()
+                        .collect();
+                Verdict::Ran(findings)
             }
-            (Ok(source), Rule::ItemOrder) => item_order::findings(source),
+            (Ok(source), Rule::ItemOrder) => {
+                let findings = item_order::findings(source);
+                Verdict::Ran(findings)
+            }
         }
     }
 }
@@ -92,8 +135,9 @@ impl FileCheck<'_> {
 ///
 /// A rule whose marker comment the file carries is skipped. A file that
 /// does not parse gets a single `syntax` finding, unless it carries the
-/// `syntax` marker.
-pub fn check(text: &str, limits: Limits) -> Vec<Finding> {
+/// `syntax` marker, and the other rules it does not exempt are reported
+/// as unchecked.
+pub fn check(text: &str, limits: Limits) -> FileReport {
     let parsed = Source::parse(text);
     let file = FileCheck {
         text,
@@ -103,6 +147,6 @@ pub fn check(text: &str, limits: Limits) -> Vec<Finding> {
     Rule::ALL
         .into_iter()
         .filter(|rule| !file.exempts(*rule))
-        .flat_map(|rule| file.findings(rule))
+        .map(|rule| file.verdict(rule))
         .collect()
 }

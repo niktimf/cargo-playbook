@@ -8,8 +8,9 @@ use strum::{Display, IntoStaticStr};
 #[strum(serialize_all = "kebab-case")]
 pub enum Rule {
     /// The file parses as Rust; the other rules need its syntax tree. A file
-    /// with syntax the parser does not know yet (an unstable feature) is
-    /// skipped with this marker.
+    /// with syntax the parser does not know yet (an unstable feature)
+    /// passes with this marker, and the other rules are reported as
+    /// unchecked for it.
     Syntax,
     /// The file holds at most the limit of code lines.
     FileSize,
@@ -29,8 +30,9 @@ impl Rule {
     pub const fn summary(self) -> &'static str {
         match self {
             Self::Syntax => {
-                "the file parses as Rust; a file with unstable syntax the \
-                 parser does not know is skipped with the marker"
+                "the file parses as Rust; with the marker a file with unstable \
+                 syntax the parser does not know passes, and the other rules \
+                 are reported as not checked"
             }
             Self::FileSize => {
                 "the file holds at most the limit of code lines; blank lines, \

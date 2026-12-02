@@ -30,8 +30,13 @@ file cannot be read, the configuration is wrong).
 ```text
 src/report.rs:1: 263 code lines, the limit is 250 [file-size]
 src/config.rs:60: Metadata is declared below its first use at line 55 [item-order]
-cargo playbook: 13 files checked, findings: 2
+src/gen.rs: file-size, file-api, item-order not checked: the file does not parse
+cargo playbook: 13 files checked, findings: 2, unchecked rules: 3
 ```
+
+A rule that needs the syntax tree of a file that does not parse is listed
+as not checked. Unchecked rules do not change the exit code: such a file
+either has a `syntax` finding or carries the `syntax` marker.
 
 Options:
 
@@ -60,7 +65,8 @@ Options:
   `Other::Name` are not uses. Clippy's `arbitrary_source_item_ordering`
   puts free functions after all types and `impl` blocks, so a function
   used only by `impl` blocks may stand below them.
-- `syntax`: the file parses. A file that does not cannot be checked.
+- `syntax`: the file parses. The other rules need the syntax tree, so for
+  a file that does not parse they are reported as not checked.
 
 ## Exceptions
 
@@ -74,7 +80,9 @@ own:
 // syntax: gen blocks are unstable
 ```
 
-A marker without a reason does not count.
+A marker without a reason does not count. The `syntax` marker exempts the
+file from the `syntax` rule only: the rules it does not exempt with their
+own markers are listed as not checked.
 
 ## Configuration
 

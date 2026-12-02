@@ -2,7 +2,7 @@ use assert2::{assert, check};
 use cargo_playbook_domain::{Finding, Limits, Rule, check};
 
 fn order_findings(text: &str) -> Vec<Finding> {
-    check(text, Limits::DEFAULT)
+    check(text, Limits::DEFAULT).findings
 }
 
 #[test]
