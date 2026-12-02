@@ -48,3 +48,15 @@ fn the_other_rules_of_a_file_that_does_not_parse_are_unchecked() {
         report.unchecked == [Rule::FileSize, Rule::FileApi, Rule::ItemOrder]
     );
 }
+
+#[test]
+fn the_syntax_marker_works_in_a_file_that_does_not_split_into_tokens() {
+    let text = "// syntax: broken on purpose\nfn broken() {\n";
+
+    let report = check_one(text, Limits::DEFAULT);
+
+    check!(report.findings.is_empty());
+    check!(
+        report.unchecked == [Rule::FileSize, Rule::FileApi, Rule::ItemOrder]
+    );
+}

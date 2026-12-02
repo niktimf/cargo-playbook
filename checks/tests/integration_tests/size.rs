@@ -245,3 +245,36 @@ fn a_marker_with_an_unknown_rule_name_does_not_exempt_the_file() {
 
     check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
 }
+
+#[test]
+fn a_marker_inside_a_raw_string_of_the_test_module_does_not_exempt_the_file() {
+    let fixture = "#[cfg(test)]\nmod tests {\n    const FIXTURE: &str = r#\"\n\
+                   // file-size: generated table\nconst ONE: u8 = 1;\n\"#;\n}\n";
+    let text = format!("{}{fixture}", constants(251));
+
+    let findings = check_one(&text, Limits::DEFAULT).findings;
+
+    check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
+}
+
+#[test]
+fn a_marker_inside_a_multiline_string_does_not_exempt_the_file() {
+    let text = format!(
+        "{}const HELP: &str = \"\n// file-size: generated table\n\";\n",
+        constants(251)
+    );
+
+    let findings = check_one(&text, Limits::DEFAULT).findings;
+
+    check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
+}
+
+#[test]
+fn a_marker_inside_a_block_comment_exempts_the_file() {
+    let text =
+        format!("{}/*\n// file-size: generated table\n*/\n", constants(251));
+
+    let findings = check_one(&text, Limits::DEFAULT).findings;
+
+    assert!(findings.is_empty());
+}

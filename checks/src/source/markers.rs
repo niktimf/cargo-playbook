@@ -1,7 +1,11 @@
 //! Marker comments: the rules a file exempts itself from.
 
 use std::collections::HashSet;
+use std::ops::RangeInclusive;
 
+use proc_macro2::{LexError, TokenStream};
+
+use super::tokens::{Token, flatten};
 use crate::rule::Rule;
 
 /// The rules a file exempts itself from: a comment line
@@ -9,20 +13,65 @@ use crate::rule::Rule;
 pub(crate) struct Markers(HashSet<Rule>);
 
 impl Markers {
-    /// The markers of `text`, read in one pass over its lines.
+    /// The markers of `text`. A line inside a string literal is text, not a
+    /// comment, so it is not a marker even when it reads like one.
     pub(crate) fn read(text: &str) -> Self {
-        let rules = text
+        let candidates: Vec<(usize, Rule)> = text
             .lines()
-            .filter_map(|line| line.trim_start().strip_prefix("// "))
-            .filter_map(|comment| comment.split_once(": "))
-            .filter(|(_, reason)| {
-                reason.starts_with(|c: char| !c.is_whitespace())
+            .zip(1..)
+            .filter_map(|(line, number)| {
+                Some((number, Self::named_rule(line)?))
             })
-            // A comment whose name is not a rule, like `// note: ...`, is
-            // an ordinary comment, not a broken marker.
-            .filter_map(|(name, _)| name.parse::<Rule>().ok())
             .collect();
+        // Only a file with a line that reads like a marker is split into
+        // tokens to find its literals.
+        if candidates.is_empty() {
+            return Self(HashSet::new());
+        }
+        let rules = match Self::literal_lines(text) {
+            Ok(literals) => candidates
+                .into_iter()
+                .filter(|(number, _)| {
+                    !literals.iter().any(|lines| lines.contains(number))
+                })
+                .map(|(_, rule)| rule)
+                .collect(),
+            // A text that does not split into tokens has no literals to tell
+            // apart from comments, so every line that reads like a marker
+            // counts, as the `syntax` marker of a broken file needs.
+            Err(_) => candidates.into_iter().map(|(_, rule)| rule).collect(),
+        };
         Self(rules)
+    }
+
+    /// The rule `line` names when it reads `// <rule>: <reason>`. A comment
+    /// whose name is not a rule, like `// note: ...`, is an ordinary
+    /// comment, not a broken marker.
+    fn named_rule(line: &str) -> Option<Rule> {
+        let comment = line.trim_start().strip_prefix("// ")?;
+        let (name, reason) = comment.split_once(": ")?;
+        let has_reason = reason.starts_with(|c: char| !c.is_whitespace());
+        has_reason.then_some(name)?.parse().ok()
+    }
+
+    /// The lines inside each string literal that spans several lines: from
+    /// the line after the one it opens on to the line it closes on.
+    fn literal_lines(
+        text: &str,
+    ) -> Result<Vec<RangeInclusive<usize>>, LexError> {
+        let stream: TokenStream = text.parse()?;
+        let lines = flatten(stream)
+            .into_iter()
+            .filter_map(|token| match token {
+                Token::Other { first, last } if first < last => {
+                    Some(first + 1..=last)
+                }
+                Token::Ident { .. }
+                | Token::Punct { .. }
+                | Token::Other { .. } => None,
+            })
+            .collect();
+        Ok(lines)
     }
 
     /// Whether the file carries the marker of `rule`.

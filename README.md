@@ -84,9 +84,11 @@ own:
 // syntax: gen blocks are unstable
 ```
 
-A marker without a reason does not count. The `syntax` marker exempts the
-file from the `syntax` rule only: the rules it does not exempt with their
-own markers are listed as not checked.
+A marker without a reason does not count. A marker is a comment: a line
+inside a string literal, such as test data that shows a marker, does not
+count, while a marker line inside a block comment does. The `syntax`
+marker exempts the file from the `syntax` rule only: the rules it does not
+exempt with their own markers are listed as not checked.
 
 ## Configuration
 
