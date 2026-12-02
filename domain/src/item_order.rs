@@ -12,50 +12,49 @@ use crate::rule::{Finding, Rule};
 use crate::source::Source;
 use crate::tokens::{Token, flatten};
 
-/// What a top-level item is, as far as the order of items goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a top-level item is, as far as the order of items goes, with the
+/// name it declares.
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Kind {
-    /// A struct, enum, union, trait or type alias.
-    Type,
-    /// A free function.
-    Fn,
-    /// An `impl` block; `inherent` without a trait.
-    Impl { inherent: bool },
+    /// A struct, enum, union, trait or type alias, and its name.
+    Type(String),
+    /// A free function and its name.
+    Fn(String),
+    /// An `impl` block; `inherent` without a trait. `of` is the last name
+    /// of the type it is for, when the type has one.
+    Impl { inherent: bool, of: Option<String> },
     /// A `use` declaration, which names items without using them.
     Use,
     /// Any other item: a constant, a static, a module, a macro.
     Other,
 }
 
-/// What a use refers to: a free function is called, a type is named.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Declaration {
-    /// A free function: a method call `.name` and a field `name:` are not
-    /// uses.
-    Function,
-    /// A type: a variant or associated item `Enum::Name` is not a use.
-    Type,
-}
-
-/// A top-level item: its kind, its name, the line of its keyword and its
-/// tokens.
-struct Entry {
-    kind: Kind,
-    name: Option<String>,
-    line: usize,
-    tokens: Vec<Token>,
-}
-
-impl Entry {
-    fn new(item: &Item) -> Self {
-        let (kind, name) = Self::kind_and_name(item);
-        let line = Self::keyword_line(item);
-        let tokens = flatten(item.to_token_stream());
-        Self {
-            kind,
-            name,
-            line,
-            tokens,
+impl Kind {
+    /// What `item` is and the name it declares.
+    fn of(item: &Item) -> Self {
+        let named = |ident: &syn::Ident| ident.to_string();
+        match item {
+            Item::Struct(item) => Self::Type(named(&item.ident)),
+            Item::Enum(item) => Self::Type(named(&item.ident)),
+            Item::Union(item) => Self::Type(named(&item.ident)),
+            Item::Trait(item) => Self::Type(named(&item.ident)),
+            Item::TraitAlias(item) => Self::Type(named(&item.ident)),
+            Item::Type(item) => Self::Type(named(&item.ident)),
+            Item::Fn(item) => Self::Fn(named(&item.sig.ident)),
+            Item::Impl(item) => {
+                let inherent = item.trait_.is_none();
+                let of = Self::type_name(&item.self_ty);
+                Self::Impl { inherent, of }
+            }
+            Item::Use(_) => Self::Use,
+            Item::Const(_)
+            | Item::ExternCrate(_)
+            | Item::ForeignMod(_)
+            | Item::Macro(_)
+            | Item::Mod(_)
+            | Item::Static(_)
+            | Item::Verbatim(_)
+            | _ => Self::Other,
         }
     }
 
@@ -83,32 +82,39 @@ impl Entry {
         }
     }
 
-    /// What the item is and the name it declares; for an `impl`, the type
-    /// it is for.
-    fn kind_and_name(item: &Item) -> (Kind, Option<String>) {
-        let named = |ident: &syn::Ident| Some(ident.to_string());
-        match item {
-            Item::Struct(item) => (Kind::Type, named(&item.ident)),
-            Item::Enum(item) => (Kind::Type, named(&item.ident)),
-            Item::Union(item) => (Kind::Type, named(&item.ident)),
-            Item::Trait(item) => (Kind::Type, named(&item.ident)),
-            Item::TraitAlias(item) => (Kind::Type, named(&item.ident)),
-            Item::Type(item) => (Kind::Type, named(&item.ident)),
-            Item::Fn(item) => (Kind::Fn, named(&item.sig.ident)),
-            Item::Impl(item) => {
-                let inherent = item.trait_.is_none();
-                (Kind::Impl { inherent }, Self::type_name(&item.self_ty))
-            }
-            Item::Use(_) => (Kind::Use, None),
-            Item::Const(_)
-            | Item::ExternCrate(_)
-            | Item::ForeignMod(_)
-            | Item::Macro(_)
-            | Item::Mod(_)
-            | Item::Static(_)
-            | Item::Verbatim(_)
-            | _ => (Kind::Other, None),
+    /// The name a type or a free function declares.
+    fn declared_name(&self) -> Option<&str> {
+        match self {
+            Self::Type(name) | Self::Fn(name) => Some(name),
+            Self::Impl { .. } | Self::Use | Self::Other => None,
         }
+    }
+}
+
+/// What a use refers to: a free function is called, a type is named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Declaration {
+    /// A free function: a method call `.name` and a field `name:` are not
+    /// uses.
+    Function,
+    /// A type: a variant or associated item `Enum::Name` is not a use.
+    Type,
+}
+
+/// A top-level item: its kind with its name, the line of its keyword and
+/// its tokens.
+struct Entry {
+    kind: Kind,
+    line: usize,
+    tokens: Vec<Token>,
+}
+
+impl Entry {
+    fn new(item: &Item) -> Self {
+        let kind = Kind::of(item);
+        let line = Self::keyword_line(item);
+        let tokens = flatten(item.to_token_stream());
+        Self { kind, line, tokens }
     }
 
     /// The line of the keyword or name that opens the item, below its
@@ -165,31 +171,29 @@ impl Entry {
     }
 
     fn is_impl_of(&self, name: &str) -> bool {
-        matches!(self.kind, Kind::Impl { .. })
-            && self.name.as_deref() == Some(name)
+        matches!(&self.kind, Kind::Impl { of: Some(of), .. } if of == name)
     }
 }
 
 /// Whether the declaration at `at` or the `impl` blocks right after it
 /// name `user` back: two types that use each other cannot both come first.
 fn names_back(entries: &[Entry], at: usize, user: &Entry) -> bool {
-    let (Some(user_name), Some(name)) = (
-        user.name.as_deref(),
-        entries.get(at).and_then(|entry| entry.name.as_deref()),
-    ) else {
+    let Kind::Type(user_name) = &user.kind else {
         return false;
     };
-    user.kind == Kind::Type
-        && entries
-            .iter()
-            .skip(at)
-            .enumerate()
-            .take_while(|(offset, entry)| {
-                *offset == 0 || entry.is_impl_of(name)
-            })
-            .any(|(_, entry)| {
-                entry.first_use(user_name, Declaration::Type).is_some()
-            })
+    let Some(name) =
+        entries.get(at).and_then(|entry| entry.kind.declared_name())
+    else {
+        return false;
+    };
+    entries
+        .iter()
+        .skip(at)
+        .enumerate()
+        .take_while(|(offset, entry)| *offset == 0 || entry.is_impl_of(name))
+        .any(|(_, entry)| {
+            entry.first_use(user_name, Declaration::Type).is_some()
+        })
 }
 
 /// The finding when the type or function at `at` is declared below an
@@ -198,18 +202,17 @@ fn names_back(entries: &[Entry], at: usize, user: &Entry) -> bool {
 /// and `impl` blocks.
 fn declared_below_use(entries: &[Entry], at: usize) -> Option<Finding> {
     let entry = entries.get(at)?;
-    let declaration = match entry.kind {
-        Kind::Fn => Declaration::Function,
-        Kind::Type => Declaration::Type,
+    let (declaration, name) = match &entry.kind {
+        Kind::Fn(name) => (Declaration::Function, name),
+        Kind::Type(name) => (Declaration::Type, name),
         Kind::Impl { .. } | Kind::Use | Kind::Other => return None,
     };
-    let name = entry.name.as_deref()?;
     let first_use = entries
         .get(..at)?
         .iter()
         .filter(|user| user.kind != Kind::Use)
         .filter(|user| {
-            declaration == Declaration::Type || user.kind == Kind::Fn
+            declaration == Declaration::Type || matches!(user.kind, Kind::Fn(_))
         })
         .find_map(|user| {
             let line = user.first_use(name, declaration)?;
@@ -232,13 +235,16 @@ fn impl_apart(
     at: usize,
 ) -> Option<Finding> {
     let entry = entries.get(at)?;
-    if entry.kind != (Kind::Impl { inherent: true }) {
+    let Kind::Impl {
+        inherent: true,
+        of: Some(name),
+    } = &entry.kind
+    else {
         return None;
-    }
-    let name = entry.name.as_deref()?;
-    let type_at = *declared.get(name)?;
+    };
+    let type_at = *declared.get(name.as_str())?;
     let ty = entries.get(type_at)?;
-    if ty.kind != Kind::Type || type_at > at {
+    if !matches!(ty.kind, Kind::Type(_)) || type_at > at {
         return None;
     }
     let between = entries
@@ -262,8 +268,7 @@ pub(crate) fn findings(source: &Source) -> Vec<Finding> {
     let declared: HashMap<&str, usize> = entries
         .iter()
         .enumerate()
-        .filter(|(_, entry)| matches!(entry.kind, Kind::Type | Kind::Fn))
-        .filter_map(|(at, entry)| Some((entry.name.as_deref()?, at)))
+        .filter_map(|(at, entry)| Some((entry.kind.declared_name()?, at)))
         .collect();
     let apart =
         (0..entries.len()).filter_map(|at| impl_apart(&entries, &declared, at));
