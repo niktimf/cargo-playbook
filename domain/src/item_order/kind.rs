@@ -11,9 +11,12 @@ pub(super) enum Kind {
     Type(String),
     /// A free function and its name.
     Fn(String),
-    /// An `impl` block; `inherent` without a trait. `of` is the last name
-    /// of the type it is for, when the type has one.
-    Impl { inherent: bool, of: Option<String> },
+    /// An `impl` block without a trait, and the last name of the type it is
+    /// for, when the type has one.
+    InherentImpl(Option<String>),
+    /// An `impl` block of a trait, and the last name of the type it is
+    /// for, when the type has one.
+    TraitImpl(Option<String>),
     /// A `use` declaration, which names items without using them.
     Use,
     /// Any other item: a constant, a static, a module, a macro.
@@ -33,9 +36,11 @@ impl Kind {
             Item::Type(item) => Self::Type(named(&item.ident)),
             Item::Fn(item) => Self::Fn(named(&item.sig.ident)),
             Item::Impl(item) => {
-                let inherent = item.trait_.is_none();
                 let of = Self::type_name(&item.self_ty);
-                Self::Impl { inherent, of }
+                match item.trait_ {
+                    None => Self::InherentImpl(of),
+                    Some(_) => Self::TraitImpl(of),
+                }
             }
             Item::Use(_) => Self::Use,
             Item::Const(_)
@@ -77,7 +82,10 @@ impl Kind {
     pub(super) fn declared_name(&self) -> Option<&str> {
         match self {
             Self::Type(name) | Self::Fn(name) => Some(name),
-            Self::Impl { .. } | Self::Use | Self::Other => None,
+            Self::InherentImpl(_)
+            | Self::TraitImpl(_)
+            | Self::Use
+            | Self::Other => None,
         }
     }
 }

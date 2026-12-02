@@ -95,7 +95,11 @@ impl Entry {
     }
 
     fn is_impl_of(&self, name: &str) -> bool {
-        matches!(&self.kind, Kind::Impl { of: Some(of), .. } if of == name)
+        matches!(
+            &self.kind,
+            Kind::InherentImpl(Some(of)) | Kind::TraitImpl(Some(of))
+                if of == name
+        )
     }
 }
 
@@ -158,7 +162,10 @@ impl Entries {
         let (declaration, name) = match &entry.kind {
             Kind::Fn(name) => (Declaration::Function, name),
             Kind::Type(name) => (Declaration::Type, name),
-            Kind::Impl { .. } | Kind::Use | Kind::Other => return None,
+            Kind::InherentImpl(_)
+            | Kind::TraitImpl(_)
+            | Kind::Use
+            | Kind::Other => return None,
         };
         let first_use = self
             .entries
@@ -186,11 +193,7 @@ impl Entries {
     /// type: only `impl` blocks of the same type may stand between them.
     fn impl_apart(&self, at: usize) -> Option<Finding> {
         let entry = self.entries.get(at)?;
-        let Kind::Impl {
-            inherent: true,
-            of: Some(name),
-        } = &entry.kind
-        else {
+        let Kind::InherentImpl(Some(name)) = &entry.kind else {
             return None;
         };
         let type_at = *self.declared.get(name)?;
