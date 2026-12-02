@@ -11,15 +11,17 @@
 - [x] 1.1 Закоммитить настройку OpenSpec (`openspec/`, `.agents/skills/`,
   `.claude/skills/`) и артефакты этого изменения; проверка:
   `openspec validate rules-as-types` проходит, `git status` чистый
-- [ ] 1.2 Собрать release-бинарник `7d1b006` и сохранить его копию в
+- [x] 1.2 Собрать release-бинарник `7d1b006` и сохранить его копию в
   scratchpad как точку отсчёта; проверка: копия запускается, а её вывод
   `--rules` совпадает с выводом `cargo run -- playbook --rules` на
   `7d1b006`
 
 ## 2. Имена правил через strum
 
-- [ ] 2.1 Заменить ручной `Rule::ALL` на `strum::EnumIter`, добавить
-  `EnumString` в kebab-case; проверка: вывод `cargo playbook --rules`
+- [x] 2.1 Заменить ручной `Rule::ALL` на `strum::EnumIter` в доменном
+  крейте, добавить `EnumString` в kebab-case; `Rule::ALL` для `--rules`
+  в бинарнике уходит в 5.3 вместе с `Rule::summary()`, чтобы бинарнику
+  не понадобилась зависимость `strum`; проверка: вывод `cargo playbook --rules`
   совпадает с выводом `7d1b006`, CI проходит, отчёт на реестре не
   изменился
 

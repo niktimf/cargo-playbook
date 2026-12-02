@@ -2,6 +2,8 @@
 
 use std::num::NonZeroUsize;
 
+use strum::IntoEnumIterator;
+
 use crate::rule::{Finding, Rule};
 use crate::source::{Source, is_marked};
 use crate::{item_order, size};
@@ -144,8 +146,7 @@ pub fn check(text: &str, limits: Limits) -> FileReport {
         parsed,
         limits,
     };
-    Rule::ALL
-        .into_iter()
+    Rule::iter()
         .filter(|rule| !file.exempts(*rule))
         .map(|rule| file.verdict(rule))
         .collect()

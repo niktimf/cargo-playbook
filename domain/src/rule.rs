@@ -1,10 +1,21 @@
 //! The rules and what a check reports.
 
-use strum::{Display, IntoStaticStr};
+use strum::{Display, EnumIter, EnumString, IntoStaticStr};
 
 /// A rule of `cargo playbook`. Its name is also the marker that exempts a
 /// file from it: a comment line `// <name>: <reason>`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Display, IntoStaticStr)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Display,
+    EnumIter,
+    EnumString,
+    IntoStaticStr,
+)]
 #[strum(serialize_all = "kebab-case")]
 pub enum Rule {
     /// The file parses as Rust; the other rules need its syntax tree. A file
