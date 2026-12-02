@@ -9,28 +9,23 @@ use crate::rule::Rule;
 use crate::tokens::{Token, flatten};
 
 /// A source file that parses as Rust.
-pub(crate) struct Source<'a> {
-    text: &'a str,
+pub(crate) struct Source {
     file: File,
     /// Index of the first top-level item marked `#[cfg(test)]`, or the
     /// number of items when there is none.
     test_start: usize,
 }
 
-impl<'a> Source<'a> {
+impl Source {
     /// Parses `text`, or returns the syntax error.
-    pub(crate) fn parse(text: &'a str) -> Result<Self, syn::Error> {
+    pub(crate) fn parse(text: &str) -> Result<Self, syn::Error> {
         let file = syn::parse_file(text)?;
         let test_start = file
             .items
             .iter()
             .position(is_test_item)
             .unwrap_or(file.items.len());
-        Ok(Self {
-            text,
-            file,
-            test_start,
-        })
+        Ok(Self { file, test_start })
     }
 
     /// The top-level items above the test module.
@@ -53,11 +48,6 @@ impl<'a> Source<'a> {
                 .collect(),
             None => tokens,
         }
-    }
-
-    /// Whether the file carries the marker of `rule`.
-    pub(crate) fn exempts(&self, rule: Rule) -> bool {
-        is_marked(self.text, rule)
     }
 }
 

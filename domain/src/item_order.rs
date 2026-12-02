@@ -253,7 +253,7 @@ fn impl_apart(
 }
 
 /// The `item-order` findings of the file.
-pub(crate) fn findings(source: &Source<'_>) -> Vec<Finding> {
+pub(crate) fn findings(source: &Source) -> Vec<Finding> {
     let entries: Vec<Entry> = source.items().iter().map(Entry::new).collect();
     let declared: HashMap<&str, usize> = entries
         .iter()

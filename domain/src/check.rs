@@ -52,6 +52,42 @@ impl Default for Limits {
     }
 }
 
+/// One file and the limits it is checked against: everything the rules
+/// read.
+struct FileCheck<'a> {
+    text: &'a str,
+    parsed: Result<Source, syn::Error>,
+    limits: Limits,
+}
+
+impl FileCheck<'_> {
+    /// Whether the file carries the marker of `rule`.
+    fn exempts(&self, rule: Rule) -> bool {
+        is_marked(self.text, rule)
+    }
+
+    /// The findings of `rule` in the file.
+    fn findings(&self, rule: Rule) -> Vec<Finding> {
+        match (&self.parsed, rule) {
+            (Err(error), Rule::Syntax) => vec![syntax_finding(error)],
+            // A file that parses keeps the syntax rule; without a syntax
+            // tree the other rules cannot be checked.
+            (Ok(_), Rule::Syntax) | (Err(_), _) => Vec::new(),
+            (Ok(source), Rule::FileSize) => {
+                size::code_lines(source, self.limits.code_lines)
+                    .into_iter()
+                    .collect()
+            }
+            (Ok(source), Rule::FileApi) => {
+                size::visible_items(source, self.limits.visible_items)
+                    .into_iter()
+                    .collect()
+            }
+            (Ok(source), Rule::ItemOrder) => item_order::findings(source),
+        }
+    }
+}
+
 /// The finding for a file that does not parse.
 fn syntax_finding(error: &syn::Error) -> Finding {
     Finding {
@@ -67,24 +103,15 @@ fn syntax_finding(error: &syn::Error) -> Finding {
 /// does not parse gets a single `syntax` finding, unless it carries the
 /// `syntax` marker.
 pub fn check(text: &str, limits: Limits) -> Vec<Finding> {
-    let source = match Source::parse(text) {
-        Ok(source) => source,
-        Err(_) if is_marked(text, Rule::Syntax) => return Vec::new(),
-        Err(error) => return vec![syntax_finding(&error)],
+    let parsed = Source::parse(text);
+    let file = FileCheck {
+        text,
+        parsed,
+        limits,
     };
-    let sizes = [
-        size::code_lines(&source, limits.code_lines),
-        size::visible_items(&source, limits.visible_items),
-    ];
-    let order = if source.exempts(Rule::ItemOrder) {
-        Vec::new()
-    } else {
-        item_order::findings(&source)
-    };
-    sizes
+    Rule::ALL
         .into_iter()
-        .flatten()
-        .filter(|finding| !source.exempts(finding.rule))
-        .chain(order)
+        .filter(|rule| !file.exempts(*rule))
+        .flat_map(|rule| file.findings(rule))
         .collect()
 }
