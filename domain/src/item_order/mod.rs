@@ -52,6 +52,18 @@ enum Declaration {
 }
 
 impl Declaration {
+    /// Whether the declaration has to stand above an item of kind `user`
+    /// that uses it. A `use` declaration names items without using them.
+    /// A free function used only by types and `impl` blocks may stand below
+    /// them: clippy's `arbitrary_source_item_ordering` puts free functions
+    /// after all types and `impl` blocks.
+    const fn must_precede(self, user: &Kind) -> bool {
+        match self {
+            Self::Function => matches!(user, Kind::Fn(_)),
+            Self::Type => !matches!(user, Kind::Use),
+        }
+    }
+
     /// Whether `mention` of the declared name uses the declaration.
     const fn is_used_by(self, mention: &Mention<'_>) -> bool {
         match self {
@@ -187,9 +199,7 @@ impl<'a> Entries<'a> {
     }
 
     /// The finding when the type or function at `at` is declared below an
-    /// item that uses it. Only a function stands below its helper: clippy's
-    /// `arbitrary_source_item_ordering` puts free functions after all types
-    /// and `impl` blocks.
+    /// item that uses it.
     fn declared_below_use(&self, at: usize) -> Option<Finding> {
         let entry = self.entries.get(at)?;
         let (declaration, name) = match &entry.kind {
@@ -200,19 +210,14 @@ impl<'a> Entries<'a> {
             | Kind::Use
             | Kind::Other => return None,
         };
-        let first_use = self
+        let user = self
             .entries
             .get(..at)?
             .iter()
-            .filter(|user| user.kind != Kind::Use)
-            .filter(|user| {
-                declaration == Declaration::Type
-                    || matches!(user.kind, Kind::Fn(_))
-            })
-            .find_map(|user| {
-                let line = user.first_use(name, declaration)?;
-                (!self.names_back(at, user)).then_some(line)
-            })?;
+            .filter(|user| declaration.must_precede(&user.kind))
+            .filter(|user| user.uses(name, declaration))
+            .find(|user| !self.names_back(at, user))?;
+        let first_use = user.first_use(name, declaration)?;
         Some(Finding {
             line: entry.line,
             rule: Rule::ItemOrder,
