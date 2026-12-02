@@ -1,3 +1,5 @@
+use std::num::NonZeroUsize;
+
 use assert2::{assert, check};
 use cargo_playbook_domain::{Finding, Limits, Rule, check};
 
@@ -45,8 +47,10 @@ fn comments_blank_lines_and_the_test_module_do_not_count() {
     let text = "//! A module.\n\n/// One.\n// note\n/* block\n   comment */\n\
                 const ONE: u8 = 1;\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    \
                 fn one() {}\n}\n";
+    let limits =
+        Limits::new(NonZeroUsize::MIN, Limits::DEFAULT.visible_items());
 
-    let findings = check(text, Limits::new(1, 5));
+    let findings = check(text, limits);
 
     assert!(findings.is_empty());
 }
@@ -54,8 +58,10 @@ fn comments_blank_lines_and_the_test_module_do_not_count() {
 #[test]
 fn a_multiline_string_counts_every_line() {
     let text = "const TEXT: &str = \"first\nsecond\nthird\";\n";
+    let two = NonZeroUsize::new(2).unwrap();
+    let limits = Limits::new(two, Limits::DEFAULT.visible_items());
 
-    let findings = check(text, Limits::new(2, 5));
+    let findings = check(text, limits);
 
     check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
 }
@@ -127,8 +133,9 @@ fn items_of_the_test_module_are_not_api() {
          #[cfg(test)]\npub fn helper() {{}}\n",
         functions(6, "pub")
     );
+    let limits = Limits::new(Limits::DEFAULT.code_lines(), NonZeroUsize::MIN);
 
-    let findings = check(&text, Limits::new(250, 1));
+    let findings = check(&text, limits);
 
     assert!(findings.is_empty());
 }

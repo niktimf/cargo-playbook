@@ -87,7 +87,8 @@ max-visible-items = 8
 ```
 
 A single package without `[workspace]` uses `[package.metadata.playbook]`.
-An unknown key fails the run, so a misspelled limit is not ignored.
+An unknown key fails the run, so a misspelled limit is not ignored. A
+limit is at least 1: `0` fails the run here and on the command line.
 
 ## Limits of the approach
 

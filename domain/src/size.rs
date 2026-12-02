@@ -1,6 +1,7 @@
 //! The size rules: code lines and visible items of a file.
 
 use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
 
 use syn::{Item, Visibility};
 
@@ -10,7 +11,10 @@ use crate::source::Source;
 /// The `file-size` finding when the file holds more code lines than
 /// `limit`. A code line holds at least one token; blank lines, comments and
 /// the test module do not count.
-pub(crate) fn code_lines(source: &Source<'_>, limit: usize) -> Option<Finding> {
+pub(crate) fn code_lines(
+    source: &Source<'_>,
+    limit: NonZeroUsize,
+) -> Option<Finding> {
     let lines: BTreeSet<usize> = source
         .code_tokens()
         .iter()
@@ -20,7 +24,7 @@ pub(crate) fn code_lines(source: &Source<'_>, limit: usize) -> Option<Finding> {
         })
         .collect();
     let count = lines.len();
-    (count > limit).then(|| Finding {
+    (count > limit.get()).then(|| Finding {
         line: 1,
         rule: Rule::FileSize,
         message: format!("{count} code lines, the limit is {limit}"),
@@ -55,7 +59,7 @@ const fn counted_visibility(item: &Item) -> Option<&Visibility> {
 /// visible outside the file.
 pub(crate) fn visible_items(
     source: &Source<'_>,
-    limit: usize,
+    limit: NonZeroUsize,
 ) -> Option<Finding> {
     let count = source
         .items()
@@ -63,7 +67,7 @@ pub(crate) fn visible_items(
         .filter_map(counted_visibility)
         .filter(|visibility| !matches!(visibility, Visibility::Inherited))
         .count();
-    (count > limit).then(|| Finding {
+    (count > limit.get()).then(|| Finding {
         line: 1,
         rule: Rule::FileApi,
         message: format!("{count} visible items, the limit is {limit}"),

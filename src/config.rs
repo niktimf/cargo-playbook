@@ -10,6 +10,7 @@
 
 use std::fs;
 use std::io::ErrorKind;
+use std::num::NonZeroUsize;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -21,8 +22,8 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) struct Settings {
-    pub(crate) max_code_lines: Option<usize>,
-    pub(crate) max_visible_items: Option<usize>,
+    pub(crate) max_code_lines: Option<NonZeroUsize>,
+    pub(crate) max_visible_items: Option<NonZeroUsize>,
 }
 
 impl Settings {

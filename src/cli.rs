@@ -1,5 +1,6 @@
 //! Command-line arguments.
 
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
 use clap::{Parser, ValueEnum};
@@ -27,10 +28,10 @@ pub(crate) struct Args {
     pub(crate) format: Format,
     /// Most code lines in a file; overrides Cargo.toml.
     #[arg(long, value_name = "LINES")]
-    pub(crate) max_code_lines: Option<usize>,
+    pub(crate) max_code_lines: Option<NonZeroUsize>,
     /// Most items a file makes visible outside it; overrides Cargo.toml.
     #[arg(long, value_name = "ITEMS")]
-    pub(crate) max_visible_items: Option<usize>,
+    pub(crate) max_visible_items: Option<NonZeroUsize>,
     /// List the rules and exit without checking.
     #[arg(long)]
     pub(crate) rules: bool,

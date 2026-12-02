@@ -1,25 +1,34 @@
 //! One file checked against every rule.
 
+use std::num::NonZeroUsize;
+
 use crate::rule::{Finding, Rule};
 use crate::source::{Source, is_marked};
 use crate::{item_order, size};
 
 /// The limits of the `file-size` and `file-api` rules.
+///
+/// A limit is at least 1: with 0 lines only a file without code passes, and
+/// with 0 items only a crate of one file, since an item another file uses
+/// is visible.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
-    code_lines: usize,
-    visible_items: usize,
+    code_lines: NonZeroUsize,
+    visible_items: NonZeroUsize,
 }
 
 impl Limits {
     /// The limits `cargo playbook` applies unless a project sets its own.
     pub const DEFAULT: Self = Self {
-        code_lines: 250,
-        visible_items: 5,
+        code_lines: NonZeroUsize::new(250).unwrap(),
+        visible_items: NonZeroUsize::new(5).unwrap(),
     };
 
     /// Limits of `code_lines` per file and `visible_items` per file.
-    pub const fn new(code_lines: usize, visible_items: usize) -> Self {
+    pub const fn new(
+        code_lines: NonZeroUsize,
+        visible_items: NonZeroUsize,
+    ) -> Self {
         Self {
             code_lines,
             visible_items,
@@ -27,12 +36,12 @@ impl Limits {
     }
 
     /// The most code lines a file may hold.
-    pub const fn code_lines(self) -> usize {
+    pub const fn code_lines(self) -> NonZeroUsize {
         self.code_lines
     }
 
     /// The most top-level items a file may make visible outside it.
-    pub const fn visible_items(self) -> usize {
+    pub const fn visible_items(self) -> NonZeroUsize {
         self.visible_items
     }
 }

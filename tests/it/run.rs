@@ -102,6 +102,19 @@ fn an_unknown_setting_fails_the_run() {
 }
 
 #[test]
+fn a_zero_limit_fails_the_run() {
+    let dir = workspace(&[
+        ("Cargo.toml", "[workspace.metadata.playbook]\nmax-code-lines = 0\n"),
+        ("src/lib.rs", "pub fn one() {}\n"),
+    ]);
+
+    let output = run(dir.path(), &[]);
+
+    check!(output.status.code() == Some(2));
+    check!(String::from_utf8_lossy(&output.stderr).contains("nonzero"));
+}
+
+#[test]
 fn build_output_hidden_directories_and_files_outside_src_are_skipped() {
     let broken = "fn broken( {\n";
     let dir = workspace(&[
