@@ -4,7 +4,7 @@
 use std::io::{self, Write};
 use std::path::PathBuf;
 
-use cargo_playbook_domain::{FileReport, Rule};
+use cargo_playbook_domain::{Description, FileReport, describe};
 use serde::Serialize;
 
 use crate::cli::Format;
@@ -143,8 +143,10 @@ pub(crate) fn write(
 
 /// Writes every rule with what it asks for and its marker.
 pub(crate) fn write_rules(out: &mut impl Write) -> io::Result<()> {
-    Rule::ALL.into_iter().try_for_each(|rule| {
-        writeln!(out, "{rule}\n    {}", rule.summary())?;
-        writeln!(out, "    exempt a file: // {rule}: <reason>")
-    })
+    describe()
+        .into_iter()
+        .try_for_each(|Description { rule, summary }| {
+            writeln!(out, "{rule}\n    {summary}")?;
+            writeln!(out, "    exempt a file: // {rule}: <reason>")
+        })
 }

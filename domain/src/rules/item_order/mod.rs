@@ -10,7 +10,7 @@ use syn::Item;
 use syn::spanned::Spanned;
 
 use self::kind::Kind;
-use crate::rule::{Finding, Rule};
+use crate::rule::{FileRule, Finding, Rule};
 use crate::source::{SourceFile, SourceItem, Token};
 
 /// An identifier among the tokens of an item: the tokens before it and
@@ -297,7 +297,22 @@ impl<'a> Entries<'a> {
     }
 }
 
-/// The `item-order` findings of the file.
-pub(crate) fn findings(source: &SourceFile) -> Vec<Finding> {
-    Entries::new(source).findings()
+/// The `item-order` rule: a declaration above its first use, an inherent
+/// `impl` right after its type.
+pub(super) struct ItemOrder;
+
+impl FileRule for ItemOrder {
+    fn rule(&self) -> Rule {
+        Rule::ItemOrder
+    }
+
+    fn summary(&self) -> &'static str {
+        "a type is declared above the first type, `impl` or function that \
+         uses it, a free function above the first function that calls it, \
+         and an inherent `impl` follows its type"
+    }
+
+    fn check(&self, file: &SourceFile) -> Vec<Finding> {
+        Entries::new(file).findings()
+    }
 }

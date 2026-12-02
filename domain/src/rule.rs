@@ -2,6 +2,8 @@
 
 use strum::{Display, EnumIter, EnumString, IntoStaticStr};
 
+use crate::source::SourceFile;
+
 /// A rule of `cargo playbook`. Its name is also the marker that exempts a
 /// file from it: a comment line `// <name>: <reason>`.
 #[derive(
@@ -32,37 +34,6 @@ pub enum Rule {
     ItemOrder,
 }
 
-impl Rule {
-    /// Every rule, in the order the report lists them.
-    pub const ALL: [Self; 4] =
-        [Self::Syntax, Self::FileSize, Self::FileApi, Self::ItemOrder];
-
-    /// What the rule asks for, in one line.
-    pub const fn summary(self) -> &'static str {
-        match self {
-            Self::Syntax => {
-                "the file parses as Rust; with the marker a file with unstable \
-                 syntax the parser does not know passes, and the other rules \
-                 are reported as not checked"
-            }
-            Self::FileSize => {
-                "the file holds at most the limit of code lines; blank lines, \
-                 comments and the test module do not count"
-            }
-            Self::FileApi => {
-                "at most the limit of top-level items is visible outside the \
-                 file (`pub`, `pub(crate)`, `pub(super)`); methods, `pub use` \
-                 and `pub mod` do not count"
-            }
-            Self::ItemOrder => {
-                "a type is declared above the first type, `impl` or function \
-                 that uses it, a free function above the first function that \
-                 calls it, and an inherent `impl` follows its type"
-            }
-        }
-    }
-}
-
 /// One place where a file breaks a rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
@@ -85,4 +56,18 @@ impl Finding {
             message,
         }
     }
+}
+
+/// A rule that reads one parsed file. A file that carries its marker is not
+/// checked against it, and for a file that does not parse it is reported
+/// as unchecked.
+pub(crate) trait FileRule {
+    /// The name of the rule: its marker and its findings.
+    fn rule(&self) -> Rule;
+
+    /// What the rule asks for, in one line.
+    fn summary(&self) -> &'static str;
+
+    /// The places where `file` breaks the rule.
+    fn check(&self, file: &SourceFile) -> Vec<Finding>;
 }

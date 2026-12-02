@@ -4,10 +4,10 @@
 //! reading them, the configuration and the report belong to the binary.
 
 mod check;
-mod item_order;
 mod rule;
-mod size;
+mod rules;
 mod source;
 
 pub use check::{FileReport, Limits, check};
 pub use rule::{Finding, Rule};
+pub use rules::{Description, describe};

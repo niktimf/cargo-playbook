@@ -2,11 +2,9 @@
 
 use std::num::NonZeroUsize;
 
-use strum::IntoEnumIterator;
-
-use crate::rule::{Finding, Rule};
+use crate::rule::{FileRule, Finding, Rule};
+use crate::rules;
 use crate::source::{Markers, SourceFile};
-use crate::{item_order, size};
 
 /// The limits of the `file-size` and `file-api` rules.
 ///
@@ -90,12 +88,11 @@ impl FromIterator<Verdict> for FileReport {
     }
 }
 
-/// One file and the limits it is checked against: everything the rules
-/// read.
+/// One file as the rules see it: its markers and its syntax tree, or the
+/// error that stopped the parser.
 struct FileCheck {
     markers: Markers,
     parsed: Result<SourceFile, syn::Error>,
-    limits: Limits,
 }
 
 impl FileCheck {
@@ -104,32 +101,21 @@ impl FileCheck {
         self.markers.exempts(rule)
     }
 
-    /// What `rule` gives for the file.
-    fn verdict(&self, rule: Rule) -> Verdict {
-        match (&self.parsed, rule) {
-            (Err(error), Rule::Syntax) => {
-                Verdict::Ran(vec![Finding::syntax(error)])
-            }
-            (Ok(_), Rule::Syntax) => Verdict::Ran(Vec::new()),
-            (Err(_), _) => Verdict::NotRun(rule),
-            (Ok(source), Rule::FileSize) => {
-                let findings = size::code_lines(source, self.limits.code_lines)
-                    .into_iter()
-                    .collect();
-                Verdict::Ran(findings)
-            }
-            (Ok(source), Rule::FileApi) => {
-                let findings =
-                    size::visible_items(source, self.limits.visible_items)
-                        .into_iter()
-                        .collect();
-                Verdict::Ran(findings)
-            }
-            (Ok(source), Rule::ItemOrder) => {
-                let findings = item_order::findings(source);
-                Verdict::Ran(findings)
-            }
+    /// What the `syntax` rule gives for the file.
+    fn syntax(&self) -> Verdict {
+        match &self.parsed {
+            Ok(_) => Verdict::Ran(Vec::new()),
+            Err(error) => Verdict::Ran(vec![Finding::syntax(error)]),
         }
+    }
+
+    /// What `rule` gives for the file: its findings, or nothing when the
+    /// file has no syntax tree to read.
+    fn verdict(&self, rule: &dyn FileRule) -> Verdict {
+        self.parsed
+            .as_ref()
+            .map(|file| rule.check(file))
+            .map_or_else(|_| Verdict::NotRun(rule.rule()), Verdict::Ran)
     }
 }
 
@@ -142,13 +128,12 @@ impl FileCheck {
 pub fn check(text: &str, limits: Limits) -> FileReport {
     let markers = Markers::read(text);
     let parsed = SourceFile::parse(text);
-    let file = FileCheck {
-        markers,
-        parsed,
-        limits,
-    };
-    Rule::iter()
-        .filter(|rule| !file.exempts(*rule))
-        .map(|rule| file.verdict(rule))
-        .collect()
+    let file = FileCheck { markers, parsed };
+    let syntax = (!file.exempts(Rule::Syntax)).then(|| file.syntax());
+    let rules = rules::file_rules(limits);
+    let verdicts = rules
+        .iter()
+        .filter(|rule| !file.exempts(rule.rule()))
+        .map(|rule| file.verdict(rule.as_ref()));
+    syntax.into_iter().chain(verdicts).collect()
 }

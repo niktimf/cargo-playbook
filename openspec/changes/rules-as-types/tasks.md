@@ -43,23 +43,24 @@
 
 ## 5. Правила как типы
 
-- [ ] 5.1 Ввести `trait FileRule` в `rule.rs` и `rules/mod.rs` с
+- [x] 5.1 Ввести `trait FileRule` в `rule.rs` и `rules/mod.rs` с
   `file_rules(limits)`; перенести `file-size` и `file-api` из `size.rs` в
   `rules/file_size.rs` и `rules/file_api.rs` как `FileSize` и `FileApi`;
   `FileCheck` берёт эти два правила из списка; проверка: CI проходит,
   отчёт на реестре не изменился
-- [ ] 5.2 Перенести `item_order/` в `rules/item_order/` как `ItemOrder` и
+- [x] 5.2 Перенести `item_order/` в `rules/item_order/` как `ItemOrder` и
   добавить его в `file_rules`; `match` по правилам в `FileCheck` уходит;
   проверка: CI проходит, отчёт на реестре не изменился
-- [ ] 5.3 Перенести тексты `Rule::summary()` без изменений в реализации
-  `FileRule`, константу описания `syntax` поставить рядом с разбором,
+- [x] 5.3 Перенести тексты `Rule::summary()` без изменений в реализации
+  `FileRule`, описание `syntax` поставить константой внутри
+  `describe()`, единственной функции, которая его читает,
   добавить `describe()` и `Description`, перевести `write_rules` в
   `src/report.rs` на `describe()`, удалить `Rule::summary()`; проверка:
   вывод `--rules` совпадает с выводом `7d1b006`
-- [ ] 5.4 Добавить тест: каждый вариант `Rule`, кроме `Syntax`,
+- [x] 5.4 Добавить тест: каждый вариант `Rule`, кроме `Syntax`,
   встречается в `file_rules` ровно один раз; проверка: тест проходит, а
   при временно продублированном правиле в списке падает
-- [ ] 5.5 Закоммитить группу с trailer-ом
+- [x] 5.5 Закоммитить группу с trailer-ом
   `Skill-Gap: rust-domain-modeling, card "Собственный trait"`; проверка:
   `git log --grep='^Skill-Gap:'` показывает коммит
 
