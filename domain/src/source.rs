@@ -1,53 +1,72 @@
 //! A parsed file and the parts the rules read: the items above the test
-//! module, its tokens and the marker comments.
+//! module with their tokens, and the marker comments.
 
+use proc_macro2::TokenStream;
 use quote::ToTokens;
-use syn::spanned::Spanned;
-use syn::{Attribute, File, Item};
+use syn::{Attribute, Item};
 
 use crate::rule::Rule;
 use crate::tokens::{Token, flatten};
 
-/// A source file that parses as Rust.
+/// A top-level item above the test module and its tokens, doc comments
+/// left out.
+pub(crate) struct SourceItem {
+    item: Item,
+    tokens: Vec<Token>,
+}
+
+impl SourceItem {
+    fn new(item: Item) -> Self {
+        let tokens = flatten(item.to_token_stream());
+        Self { item, tokens }
+    }
+
+    /// The syntax tree of the item.
+    pub(crate) const fn item(&self) -> &Item {
+        &self.item
+    }
+
+    /// The tokens of the item, its attributes included.
+    pub(crate) fn tokens(&self) -> &[Token] {
+        &self.tokens
+    }
+}
+
+/// A source file that parses as Rust. Each item is turned into tokens
+/// once, and every rule reads those tokens.
 pub(crate) struct Source {
-    file: File,
-    /// Index of the first top-level item marked `#[cfg(test)]`, or the
-    /// number of items when there is none.
-    test_start: usize,
+    /// The tokens of the inner attributes of the file, doc comments left
+    /// out.
+    attributes: Vec<Token>,
+    /// The top-level items above the first one marked `#[cfg(test)]`.
+    items: Vec<SourceItem>,
 }
 
 impl Source {
     /// Parses `text`, or returns the syntax error.
     pub(crate) fn parse(text: &str) -> Result<Self, syn::Error> {
         let file = syn::parse_file(text)?;
-        let test_start = file
+        let stream: TokenStream =
+            file.attrs.iter().map(ToTokens::to_token_stream).collect();
+        let attributes = flatten(stream);
+        let items = file
             .items
-            .iter()
-            .position(is_test_item)
-            .unwrap_or(file.items.len());
-        Ok(Self { file, test_start })
+            .into_iter()
+            .take_while(|item| !is_test_item(item))
+            .map(SourceItem::new)
+            .collect();
+        Ok(Self { attributes, items })
     }
 
     /// The top-level items above the test module.
-    pub(crate) fn items(&self) -> &[Item] {
-        self.file.items.get(..self.test_start).unwrap_or_default()
+    pub(crate) fn items(&self) -> &[SourceItem] {
+        &self.items
     }
 
     /// The tokens above the test module, doc comments left out.
-    pub(crate) fn code_tokens(&self) -> Vec<Token> {
-        let tokens = flatten(self.file.to_token_stream());
-        let test_line = self
-            .file
-            .items
-            .get(self.test_start)
-            .map(|item| item.span().start().line);
-        match test_line {
-            Some(limit) => tokens
-                .into_iter()
-                .filter(|token| token.lines().0 < limit)
-                .collect(),
-            None => tokens,
-        }
+    pub(crate) fn code_tokens(&self) -> impl Iterator<Item = &Token> {
+        let items = self.items.iter().flat_map(|item| item.tokens.iter());
+        self.attributes.iter().chain(items)
     }
 }
 

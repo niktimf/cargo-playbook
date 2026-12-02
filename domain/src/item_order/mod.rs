@@ -6,14 +6,13 @@ mod kind;
 
 use std::collections::HashMap;
 
-use quote::ToTokens;
 use syn::Item;
 use syn::spanned::Spanned;
 
 use self::kind::Kind;
 use crate::rule::{Finding, Rule};
-use crate::source::Source;
-use crate::tokens::{Token, flatten};
+use crate::source::{Source, SourceItem};
+use crate::tokens::Token;
 
 /// An identifier among the tokens of an item: the tokens before it and
 /// after it.
@@ -66,17 +65,18 @@ impl Declaration {
 
 /// A top-level item: its kind with its name, the line of its keyword and
 /// its tokens.
-struct Entry {
+struct Entry<'a> {
     kind: Kind,
     line: usize,
-    tokens: Vec<Token>,
+    tokens: &'a [Token],
 }
 
-impl Entry {
-    fn new(item: &Item) -> Self {
+impl<'a> Entry<'a> {
+    fn new(source_item: &'a SourceItem) -> Self {
+        let item = source_item.item();
         let kind = Kind::of(item);
         let line = Self::keyword_line(item);
-        let tokens = flatten(item.to_token_stream());
+        let tokens = source_item.tokens();
         Self { kind, line, tokens }
     }
 
@@ -130,16 +130,16 @@ impl Entry {
 
 /// The top-level items of a file in order, and where each type and free
 /// function is declared.
-struct Entries {
-    entries: Vec<Entry>,
+struct Entries<'a> {
+    entries: Vec<Entry<'a>>,
     /// The index of the declaration of each name; with two declarations of
     /// one name, the last one.
     declared: HashMap<String, usize>,
 }
 
-impl Entries {
-    fn new(source: &Source) -> Self {
-        let entries: Vec<Entry> =
+impl<'a> Entries<'a> {
+    fn new(source: &'a Source) -> Self {
+        let entries: Vec<Entry<'_>> =
             source.items().iter().map(Entry::new).collect();
         let declared = entries
             .iter()
@@ -155,7 +155,7 @@ impl Entries {
     /// Whether the declaration at `at` or the `impl` blocks right after it
     /// name `user` back: two types that use each other cannot both come
     /// first.
-    fn names_back(&self, at: usize, user: &Entry) -> bool {
+    fn names_back(&self, at: usize, user: &Entry<'_>) -> bool {
         let Kind::Type(user_name) = &user.kind else {
             return false;
         };

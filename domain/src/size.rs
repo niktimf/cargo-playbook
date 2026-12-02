@@ -6,7 +6,7 @@ use std::num::NonZeroUsize;
 use syn::{Item, Visibility};
 
 use crate::rule::{Finding, Rule};
-use crate::source::Source;
+use crate::source::{Source, SourceItem};
 
 /// The `file-size` finding when the file holds more code lines than
 /// `limit`. A code line holds at least one token; blank lines, comments and
@@ -17,7 +17,6 @@ pub(crate) fn code_lines(
 ) -> Option<Finding> {
     let lines: BTreeSet<usize> = source
         .code_tokens()
-        .iter()
         .flat_map(|token| {
             let (first, last) = token.lines();
             first..=last
@@ -64,6 +63,7 @@ pub(crate) fn visible_items(
     let count = source
         .items()
         .iter()
+        .map(SourceItem::item)
         .filter_map(counted_visibility)
         .filter(|visibility| !matches!(visibility, Visibility::Inherited))
         .count();
