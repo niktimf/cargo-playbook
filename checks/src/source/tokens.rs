@@ -19,6 +19,84 @@ pub(crate) enum Token {
 }
 
 impl Token {
+    /// The tokens of `stream` in source order, doc comments left out.
+    pub(crate) fn flatten(stream: TokenStream) -> Vec<Self> {
+        let trees: Vec<TokenTree> = stream.into_iter().collect();
+        let doc: HashSet<usize> = (0..trees.len())
+            .filter_map(|at| {
+                Self::doc_attribute_len(&trees, at).map(|len| at..at + len)
+            })
+            .flatten()
+            .collect();
+        trees
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| !doc.contains(at))
+            .flat_map(|(_, tree)| {
+                let inner = match tree {
+                    TokenTree::Group(group) => Self::flatten(group.stream()),
+                    TokenTree::Ident(_)
+                    | TokenTree::Punct(_)
+                    | TokenTree::Literal(_) => Vec::new(),
+                };
+                Self::tree_tokens(tree, inner)
+            })
+            .collect()
+    }
+
+    /// Whether `trees[at..]` starts a doc attribute: `#` or `#!`, then a
+    /// bracket group that opens with `doc`.
+    fn doc_attribute_len(trees: &[TokenTree], at: usize) -> Option<usize> {
+        let TokenTree::Punct(pound) = trees.get(at)? else {
+            return None;
+        };
+        if pound.as_char() != '#' {
+            return None;
+        }
+        let bang = matches!(trees.get(at + 1), Some(TokenTree::Punct(p)) if p.as_char() == '!');
+        let group_at = if bang { at + 2 } else { at + 1 };
+        let TokenTree::Group(group) = trees.get(group_at)? else {
+            return None;
+        };
+        let first = group.stream().into_iter().next();
+        let is_doc = group.delimiter() == Delimiter::Bracket
+            && matches!(first, Some(TokenTree::Ident(ref name)) if name == "doc");
+        is_doc.then_some(group_at - at + 1)
+    }
+
+    /// The tokens of one tree; a group brings its delimiters around `inner`,
+    /// the tokens of its contents.
+    fn tree_tokens(tree: &TokenTree, inner: Vec<Self>) -> Vec<Self> {
+        match tree {
+            TokenTree::Ident(ident) => vec![Self::Ident {
+                name: ident.to_string(),
+                line: ident.span().start().line,
+            }],
+            TokenTree::Punct(punct) => vec![Self::Punct {
+                ch: punct.as_char(),
+                joint: punct.spacing() == Spacing::Joint,
+                line: punct.span().start().line,
+            }],
+            TokenTree::Literal(literal) => vec![Self::Other {
+                first: literal.span().start().line,
+                last: literal.span().end().line,
+            }],
+            TokenTree::Group(group) => {
+                let open = group.span_open().start().line;
+                let close = group.span_close().start().line;
+                let open_token = Self::Other {
+                    first: open,
+                    last: open,
+                };
+                let close_token = Self::Other {
+                    first: close,
+                    last: close,
+                };
+                [vec![open_token], inner, vec![close_token]].concat()
+            }
+        }
+    }
+
     /// The lines the token spans.
     pub(crate) const fn lines(&self) -> (usize, usize) {
         match *self {
@@ -43,80 +121,4 @@ impl Token {
             }
         )
     }
-}
-
-/// Whether `trees[at..]` starts a doc attribute: `#` or `#!`, then a
-/// bracket group that opens with `doc`.
-fn doc_attribute_len(trees: &[TokenTree], at: usize) -> Option<usize> {
-    let TokenTree::Punct(pound) = trees.get(at)? else {
-        return None;
-    };
-    if pound.as_char() != '#' {
-        return None;
-    }
-    let bang = matches!(trees.get(at + 1), Some(TokenTree::Punct(p)) if p.as_char() == '!');
-    let group_at = if bang { at + 2 } else { at + 1 };
-    let TokenTree::Group(group) = trees.get(group_at)? else {
-        return None;
-    };
-    let first = group.stream().into_iter().next();
-    let is_doc = group.delimiter() == Delimiter::Bracket
-        && matches!(first, Some(TokenTree::Ident(ref name)) if name == "doc");
-    is_doc.then_some(group_at - at + 1)
-}
-
-/// The tokens of one tree; a group brings its delimiters around `inner`,
-/// the tokens of its contents.
-fn tree_tokens(tree: &TokenTree, inner: Vec<Token>) -> Vec<Token> {
-    match tree {
-        TokenTree::Ident(ident) => vec![Token::Ident {
-            name: ident.to_string(),
-            line: ident.span().start().line,
-        }],
-        TokenTree::Punct(punct) => vec![Token::Punct {
-            ch: punct.as_char(),
-            joint: punct.spacing() == Spacing::Joint,
-            line: punct.span().start().line,
-        }],
-        TokenTree::Literal(literal) => vec![Token::Other {
-            first: literal.span().start().line,
-            last: literal.span().end().line,
-        }],
-        TokenTree::Group(group) => {
-            let open = group.span_open().start().line;
-            let close = group.span_close().start().line;
-            let open_token = Token::Other {
-                first: open,
-                last: open,
-            };
-            let close_token = Token::Other {
-                first: close,
-                last: close,
-            };
-            [vec![open_token], inner, vec![close_token]].concat()
-        }
-    }
-}
-
-/// The tokens of `stream` in source order, doc comments left out.
-pub(crate) fn flatten(stream: TokenStream) -> Vec<Token> {
-    let trees: Vec<TokenTree> = stream.into_iter().collect();
-    let doc: HashSet<usize> = (0..trees.len())
-        .filter_map(|at| doc_attribute_len(&trees, at).map(|len| at..at + len))
-        .flatten()
-        .collect();
-    trees
-        .iter()
-        .enumerate()
-        .filter(|(at, _)| !doc.contains(at))
-        .flat_map(|(_, tree)| {
-            let inner = match tree {
-                TokenTree::Group(group) => flatten(group.stream()),
-                TokenTree::Ident(_)
-                | TokenTree::Punct(_)
-                | TokenTree::Literal(_) => Vec::new(),
-            };
-            tree_tokens(tree, inner)
-        })
-        .collect()
 }

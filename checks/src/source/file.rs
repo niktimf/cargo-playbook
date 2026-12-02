@@ -7,7 +7,7 @@ use proc_macro2::TokenStream;
 use quote::ToTokens;
 use syn::{Attribute, Item};
 
-use super::tokens::{Token, flatten};
+use super::tokens::Token;
 
 /// A Rust source file as the binary read it: its path, relative to the
 /// checked root, and its text.
@@ -28,7 +28,7 @@ pub(crate) struct SourceItem {
 
 impl SourceItem {
     fn new(item: Item) -> Self {
-        let tokens = flatten(item.to_token_stream());
+        let tokens = Token::flatten(item.to_token_stream());
         Self { item, tokens }
     }
 
@@ -59,14 +59,50 @@ impl SourceFile {
         let file = syn::parse_file(text)?;
         let stream: TokenStream =
             file.attrs.iter().map(ToTokens::to_token_stream).collect();
-        let attributes = flatten(stream);
+        let attributes = Token::flatten(stream);
         let items = file
             .items
             .into_iter()
-            .take_while(|item| !is_test_item(item))
+            .take_while(|item| !Self::is_test_item(item))
             .map(SourceItem::new)
             .collect();
         Ok(Self { attributes, items })
+    }
+
+    /// Whether the item exists only in test builds.
+    fn is_test_item(item: &Item) -> bool {
+        Self::attributes(item).iter().any(Self::is_cfg_test)
+    }
+
+    /// The outer attributes of an item.
+    fn attributes(item: &Item) -> &[Attribute] {
+        match item {
+            Item::Const(item) => &item.attrs,
+            Item::Enum(item) => &item.attrs,
+            Item::ExternCrate(item) => &item.attrs,
+            Item::Fn(item) => &item.attrs,
+            Item::ForeignMod(item) => &item.attrs,
+            Item::Impl(item) => &item.attrs,
+            Item::Macro(item) => &item.attrs,
+            Item::Mod(item) => &item.attrs,
+            Item::Static(item) => &item.attrs,
+            Item::Struct(item) => &item.attrs,
+            Item::Trait(item) => &item.attrs,
+            Item::TraitAlias(item) => &item.attrs,
+            Item::Type(item) => &item.attrs,
+            Item::Union(item) => &item.attrs,
+            Item::Use(item) => &item.attrs,
+            Item::Verbatim(_) | _ => &[],
+        }
+    }
+
+    /// Whether the attribute is exactly `#[cfg(test)]`.
+    fn is_cfg_test(attribute: &Attribute) -> bool {
+        attribute.path().is_ident("cfg")
+            && attribute
+                .meta
+                .require_list()
+                .is_ok_and(|list| list.tokens.to_string() == "test")
     }
 
     /// The top-level items above the test module.
@@ -79,40 +115,4 @@ impl SourceFile {
         let items = self.items.iter().flat_map(|item| item.tokens.iter());
         self.attributes.iter().chain(items)
     }
-}
-
-/// The outer attributes of an item.
-fn attributes(item: &Item) -> &[Attribute] {
-    match item {
-        Item::Const(item) => &item.attrs,
-        Item::Enum(item) => &item.attrs,
-        Item::ExternCrate(item) => &item.attrs,
-        Item::Fn(item) => &item.attrs,
-        Item::ForeignMod(item) => &item.attrs,
-        Item::Impl(item) => &item.attrs,
-        Item::Macro(item) => &item.attrs,
-        Item::Mod(item) => &item.attrs,
-        Item::Static(item) => &item.attrs,
-        Item::Struct(item) => &item.attrs,
-        Item::Trait(item) => &item.attrs,
-        Item::TraitAlias(item) => &item.attrs,
-        Item::Type(item) => &item.attrs,
-        Item::Union(item) => &item.attrs,
-        Item::Use(item) => &item.attrs,
-        Item::Verbatim(_) | _ => &[],
-    }
-}
-
-/// Whether the attribute is exactly `#[cfg(test)]`.
-fn is_cfg_test(attribute: &Attribute) -> bool {
-    attribute.path().is_ident("cfg")
-        && attribute
-            .meta
-            .require_list()
-            .is_ok_and(|list| list.tokens.to_string() == "test")
-}
-
-/// Whether the item exists only in test builds.
-fn is_test_item(item: &Item) -> bool {
-    attributes(item).iter().any(is_cfg_test)
 }

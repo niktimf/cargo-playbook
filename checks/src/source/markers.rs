@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 
 use proc_macro2::{LexError, TokenStream};
 
-use super::tokens::{Token, flatten};
+use super::tokens::Token;
 use crate::rule::Rule;
 
 /// The rules a file exempts itself from: a comment line
@@ -60,7 +60,7 @@ impl Markers {
         text: &str,
     ) -> Result<Vec<RangeInclusive<usize>>, LexError> {
         let stream: TokenStream = text.parse()?;
-        let lines = flatten(stream)
+        let lines = Token::flatten(stream)
             .into_iter()
             .filter_map(|token| match token {
                 Token::Other { first, last } if first < last => {
