@@ -8,7 +8,6 @@ mod item_order;
 mod rule;
 mod size;
 mod source;
-mod tokens;
 
 pub use check::{FileReport, Limits, check};
 pub use rule::{Finding, Rule};

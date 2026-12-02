@@ -5,7 +5,7 @@ use std::num::NonZeroUsize;
 use strum::IntoEnumIterator;
 
 use crate::rule::{Finding, Rule};
-use crate::source::{Markers, Source};
+use crate::source::{Markers, SourceFile};
 use crate::{item_order, size};
 
 /// The limits of the `file-size` and `file-api` rules.
@@ -94,7 +94,7 @@ impl FromIterator<Verdict> for FileReport {
 /// read.
 struct FileCheck {
     markers: Markers,
-    parsed: Result<Source, syn::Error>,
+    parsed: Result<SourceFile, syn::Error>,
     limits: Limits,
 }
 
@@ -141,7 +141,7 @@ impl FileCheck {
 /// as unchecked.
 pub fn check(text: &str, limits: Limits) -> FileReport {
     let markers = Markers::read(text);
-    let parsed = Source::parse(text);
+    let parsed = SourceFile::parse(text);
     let file = FileCheck {
         markers,
         parsed,

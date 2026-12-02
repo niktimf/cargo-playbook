@@ -11,8 +11,7 @@ use syn::spanned::Spanned;
 
 use self::kind::Kind;
 use crate::rule::{Finding, Rule};
-use crate::source::{Source, SourceItem};
-use crate::tokens::Token;
+use crate::source::{SourceFile, SourceItem, Token};
 
 /// An identifier among the tokens of an item: the tokens before it and
 /// after it.
@@ -182,7 +181,7 @@ struct Entries<'a> {
 }
 
 impl<'a> Entries<'a> {
-    fn new(source: &'a Source) -> Self {
+    fn new(source: &'a SourceFile) -> Self {
         let entries: Vec<Entry<'_>> =
             source.items().iter().map(Entry::new).collect();
         let declared = entries
@@ -299,6 +298,6 @@ impl<'a> Entries<'a> {
 }
 
 /// The `item-order` findings of the file.
-pub(crate) fn findings(source: &Source) -> Vec<Finding> {
+pub(crate) fn findings(source: &SourceFile) -> Vec<Finding> {
     Entries::new(source).findings()
 }

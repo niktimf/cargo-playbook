@@ -36,7 +36,7 @@
 
 ## 4. Модуль `source/`
 
-- [ ] 4.1 Перенести `source.rs` в `source/mod.rs`, `tokens.rs` в
+- [x] 4.1 Перенести `source.rs` в `source/mod.rs`, `tokens.rs` в
   `source/tokens.rs`, `Markers` в `source/markers.rs`, переименовать
   `Source` в `SourceFile`; проверка: CI проходит, отчёт на реестре не
   изменился

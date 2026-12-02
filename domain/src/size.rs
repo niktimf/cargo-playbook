@@ -6,13 +6,13 @@ use std::num::NonZeroUsize;
 use syn::{Item, Visibility};
 
 use crate::rule::{Finding, Rule};
-use crate::source::{Source, SourceItem};
+use crate::source::{SourceFile, SourceItem};
 
 /// The `file-size` finding when the file holds more code lines than
 /// `limit`. A code line holds at least one token; blank lines, comments and
 /// the test module do not count.
 pub(crate) fn code_lines(
-    source: &Source,
+    source: &SourceFile,
     limit: NonZeroUsize,
 ) -> Option<Finding> {
     let lines: BTreeSet<usize> = source
@@ -57,7 +57,7 @@ const fn counted_visibility(item: &Item) -> Option<&Visibility> {
 /// The `file-api` finding when more top-level items than `limit` are
 /// visible outside the file.
 pub(crate) fn visible_items(
-    source: &Source,
+    source: &SourceFile,
     limit: NonZeroUsize,
 ) -> Option<Finding> {
     let count = source
