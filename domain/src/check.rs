@@ -69,7 +69,7 @@ impl FileCheck<'_> {
     /// The findings of `rule` in the file.
     fn findings(&self, rule: Rule) -> Vec<Finding> {
         match (&self.parsed, rule) {
-            (Err(error), Rule::Syntax) => vec![syntax_finding(error)],
+            (Err(error), Rule::Syntax) => vec![Finding::syntax(error)],
             // A file that parses keeps the syntax rule; without a syntax
             // tree the other rules cannot be checked.
             (Ok(_), Rule::Syntax) | (Err(_), _) => Vec::new(),
@@ -85,15 +85,6 @@ impl FileCheck<'_> {
             }
             (Ok(source), Rule::ItemOrder) => item_order::findings(source),
         }
-    }
-}
-
-/// The finding for a file that does not parse.
-fn syntax_finding(error: &syn::Error) -> Finding {
-    Finding {
-        line: error.span().start().line,
-        rule: Rule::Syntax,
-        message: error.to_string(),
     }
 }
 

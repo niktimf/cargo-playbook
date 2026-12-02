@@ -60,3 +60,16 @@ pub struct Finding {
     /// What is wrong, for a person.
     pub message: String,
 }
+
+impl Finding {
+    /// The finding for a file that does not parse.
+    pub(crate) fn syntax(error: &syn::Error) -> Self {
+        let line = error.span().start().line;
+        let message = error.to_string();
+        Self {
+            line,
+            rule: Rule::Syntax,
+            message,
+        }
+    }
+}
