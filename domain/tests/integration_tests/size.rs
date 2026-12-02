@@ -224,3 +224,13 @@ fn a_marker_after_code_on_its_line_does_not_exempt_the_file() {
 
     check!(let [Finding { rule: Rule::FileSize, .. }] = findings.as_slice());
 }
+
+#[test]
+fn an_item_visible_only_in_its_own_module_is_not_api() {
+    let text =
+        format!("{}pub(in self) fn last() {{}}\n", functions(6, "pub(self)"));
+
+    let findings = check(&text, Limits::DEFAULT).findings;
+
+    assert!(findings.is_empty());
+}

@@ -65,7 +65,15 @@ pub(crate) fn visible_items(
         .iter()
         .map(SourceItem::item)
         .filter_map(counted_visibility)
-        .filter(|visibility| !matches!(visibility, Visibility::Inherited))
+        .filter(|visibility| match visibility {
+            Visibility::Public(_) => true,
+            // `pub(self)` and `pub(in self)` keep the item in its module,
+            // like no visibility at all.
+            Visibility::Restricted(restricted) => {
+                !restricted.path.is_ident("self")
+            }
+            Visibility::Inherited => false,
+        })
         .count();
     (count > limit.get()).then(|| Finding {
         line: 1,

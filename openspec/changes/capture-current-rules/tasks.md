@@ -80,7 +80,7 @@
   arbitrary_source_item_ordering`; проверка: CI проходит, `git status`
   чистый
 
-- [ ] 6.5 В `file-api` считать `pub(self)` и `pub(in self)` приватными;
+- [x] 6.5 В `file-api` считать `pub(self)` и `pub(in self)` приватными;
   проверка: тест сценария «`pub(self)` означает приватный элемент»
   проходит в `domain/tests/integration_tests/size.rs`, CI проходит,
   отчёт на реестре меняется только в findings `file-api` у файлов с
