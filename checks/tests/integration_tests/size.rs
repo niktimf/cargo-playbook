@@ -1,7 +1,7 @@
 use std::num::NonZeroUsize;
 
 use assert2::{assert, check};
-use cargo_playbook_domain::{Finding, Limits, Rule};
+use cargo_playbook_checks::{Finding, Limits, Rule};
 
 use crate::check_one;
 

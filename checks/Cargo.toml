@@ -1,8 +1,8 @@
 [package]
-name = "cargo-playbook-domain"
+name = "cargo-playbook-checks"
 version = "0.1.0"
 edition = "2024"
-description = "The checks of cargo-playbook: pure functions from the text of a Rust source file to findings"
+description = "The checks of cargo-playbook: pure functions from the Rust source files of a workspace to findings"
 license = "MIT"
 repository = "https://github.com/niktimf/cargo-playbook"
 publish.workspace = true

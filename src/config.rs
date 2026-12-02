@@ -14,7 +14,7 @@ use std::num::NonZeroUsize;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use cargo_playbook_domain::Limits;
+use cargo_playbook_checks::Limits;
 use serde::Deserialize;
 
 /// Limits a project or the command line sets; an unset one keeps the next

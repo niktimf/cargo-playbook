@@ -1,8 +1,8 @@
 # Copy to the directory of the functional core crate (next to its
 # Cargo.toml). CI checks the dependency graph rooted at core only:
 #
-#     cargo deny --locked --manifest-path domain/Cargo.toml \
-#         --config domain/deny.toml check bans
+#     cargo deny --locked --manifest-path checks/Cargo.toml \
+#         --config checks/deny.toml check bans
 #
 # Transitive dependencies count; dev-dependencies do not, so tests of core
 # may still use a runtime.

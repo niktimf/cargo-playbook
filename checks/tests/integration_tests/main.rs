@@ -7,7 +7,7 @@ mod syntax;
 
 use std::path::PathBuf;
 
-use cargo_playbook_domain::{FileReport, Limits, SourceText, check};
+use cargo_playbook_checks::{FileReport, Limits, SourceText, check};
 
 /// The report of `text` checked as the only file of a workspace.
 #[expect(

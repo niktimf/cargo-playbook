@@ -1,5 +1,5 @@
 use assert2::assert;
-use cargo_playbook_domain::{Rule, describe};
+use cargo_playbook_checks::{Rule, describe};
 use strum::IntoEnumIterator;
 
 #[test]

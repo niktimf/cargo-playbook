@@ -19,7 +19,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
-cargo-playbook-domain = { path = "domain" }
+cargo-playbook-checks = { path = "checks" }
 clap = { version = "4.6.10", features = ["derive"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -30,7 +30,7 @@ assert2.workspace = true
 tempfile = "3.27.0"
 
 [workspace]
-members = [".", "domain"]
+members = [".", "checks"]
 resolver = "3"
 
 [workspace.dependencies]

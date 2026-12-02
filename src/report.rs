@@ -3,7 +3,7 @@
 
 use std::io::{self, Write};
 
-use cargo_playbook_domain::{Description, FileReport, Report, describe};
+use cargo_playbook_checks::{Description, FileReport, Report, describe};
 use serde::Serialize;
 
 use crate::cli::Format;

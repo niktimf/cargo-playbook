@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use cargo_playbook_domain::{SourceText, check};
+use cargo_playbook_checks::{SourceText, check};
 use clap::Parser;
 
 use crate::cli::{Args, Cargo};
