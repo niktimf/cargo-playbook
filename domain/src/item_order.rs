@@ -48,13 +48,92 @@ struct Entry {
 
 impl Entry {
     fn new(item: &Item) -> Self {
-        let (kind, name) = kind_and_name(item);
+        let (kind, name) = Self::kind_and_name(item);
+        let line = Self::keyword_line(item);
+        let tokens = flatten(item.to_token_stream());
         Self {
             kind,
             name,
-            line: keyword_line(item),
-            tokens: flatten(item.to_token_stream()),
+            line,
+            tokens,
         }
+    }
+
+    /// The last name of the type an `impl` block is for.
+    fn type_name(ty: &Type) -> Option<String> {
+        match ty {
+            Type::Path(path) => {
+                path.path.segments.last().map(|last| last.ident.to_string())
+            }
+            Type::Reference(reference) => Self::type_name(&reference.elem),
+            Type::Paren(paren) => Self::type_name(&paren.elem),
+            Type::Group(group) => Self::type_name(&group.elem),
+            Type::Array(_)
+            | Type::FnPtr(_)
+            | Type::ImplTrait(_)
+            | Type::Infer(_)
+            | Type::Macro(_)
+            | Type::Never(_)
+            | Type::Ptr(_)
+            | Type::Slice(_)
+            | Type::TraitObject(_)
+            | Type::Tuple(_)
+            | Type::Verbatim(_)
+            | _ => None,
+        }
+    }
+
+    /// What the item is and the name it declares; for an `impl`, the type
+    /// it is for.
+    fn kind_and_name(item: &Item) -> (Kind, Option<String>) {
+        let named = |ident: &syn::Ident| Some(ident.to_string());
+        match item {
+            Item::Struct(item) => (Kind::Type, named(&item.ident)),
+            Item::Enum(item) => (Kind::Type, named(&item.ident)),
+            Item::Union(item) => (Kind::Type, named(&item.ident)),
+            Item::Trait(item) => (Kind::Type, named(&item.ident)),
+            Item::TraitAlias(item) => (Kind::Type, named(&item.ident)),
+            Item::Type(item) => (Kind::Type, named(&item.ident)),
+            Item::Fn(item) => (Kind::Fn, named(&item.sig.ident)),
+            Item::Impl(item) => {
+                let inherent = item.trait_.is_none();
+                (Kind::Impl { inherent }, Self::type_name(&item.self_ty))
+            }
+            Item::Use(_) => (Kind::Use, None),
+            Item::Const(_)
+            | Item::ExternCrate(_)
+            | Item::ForeignMod(_)
+            | Item::Macro(_)
+            | Item::Mod(_)
+            | Item::Static(_)
+            | Item::Verbatim(_)
+            | _ => (Kind::Other, None),
+        }
+    }
+
+    /// The line of the keyword or name that opens the item, below its
+    /// attributes and doc comments.
+    fn keyword_line(item: &Item) -> usize {
+        let span = match item {
+            Item::Struct(item) => item.ident.span(),
+            Item::Enum(item) => item.ident.span(),
+            Item::Union(item) => item.ident.span(),
+            Item::Trait(item) => item.ident.span(),
+            Item::TraitAlias(item) => item.ident.span(),
+            Item::Type(item) => item.ident.span(),
+            Item::Fn(item) => item.sig.ident.span(),
+            Item::Impl(item) => item.impl_token.span,
+            Item::Const(item) => item.ident.span(),
+            Item::Static(item) => item.ident.span(),
+            Item::Mod(item) => item.ident.span(),
+            Item::Use(item) => item.use_token.span,
+            other @ (Item::ExternCrate(_)
+            | Item::ForeignMod(_)
+            | Item::Macro(_)
+            | Item::Verbatim(_)
+            | _) => other.span(),
+        };
+        span.start().line
     }
 
     /// The line of the first use of `name`, a declaration of the given
@@ -89,81 +168,6 @@ impl Entry {
         matches!(self.kind, Kind::Impl { .. })
             && self.name.as_deref() == Some(name)
     }
-}
-
-/// The last name of the type an `impl` block is for.
-fn type_name(ty: &Type) -> Option<String> {
-    match ty {
-        Type::Path(path) => {
-            path.path.segments.last().map(|last| last.ident.to_string())
-        }
-        Type::Reference(reference) => type_name(&reference.elem),
-        Type::Paren(paren) => type_name(&paren.elem),
-        Type::Group(group) => type_name(&group.elem),
-        Type::Array(_)
-        | Type::FnPtr(_)
-        | Type::ImplTrait(_)
-        | Type::Infer(_)
-        | Type::Macro(_)
-        | Type::Never(_)
-        | Type::Ptr(_)
-        | Type::Slice(_)
-        | Type::TraitObject(_)
-        | Type::Tuple(_)
-        | Type::Verbatim(_)
-        | _ => None,
-    }
-}
-
-fn kind_and_name(item: &Item) -> (Kind, Option<String>) {
-    let named = |ident: &syn::Ident| Some(ident.to_string());
-    match item {
-        Item::Struct(item) => (Kind::Type, named(&item.ident)),
-        Item::Enum(item) => (Kind::Type, named(&item.ident)),
-        Item::Union(item) => (Kind::Type, named(&item.ident)),
-        Item::Trait(item) => (Kind::Type, named(&item.ident)),
-        Item::TraitAlias(item) => (Kind::Type, named(&item.ident)),
-        Item::Type(item) => (Kind::Type, named(&item.ident)),
-        Item::Fn(item) => (Kind::Fn, named(&item.sig.ident)),
-        Item::Impl(item) => {
-            let inherent = item.trait_.is_none();
-            (Kind::Impl { inherent }, type_name(&item.self_ty))
-        }
-        Item::Use(_) => (Kind::Use, None),
-        Item::Const(_)
-        | Item::ExternCrate(_)
-        | Item::ForeignMod(_)
-        | Item::Macro(_)
-        | Item::Mod(_)
-        | Item::Static(_)
-        | Item::Verbatim(_)
-        | _ => (Kind::Other, None),
-    }
-}
-
-/// The line of the keyword or name that opens the item, below its
-/// attributes and doc comments.
-fn keyword_line(item: &Item) -> usize {
-    let span = match item {
-        Item::Struct(item) => item.ident.span(),
-        Item::Enum(item) => item.ident.span(),
-        Item::Union(item) => item.ident.span(),
-        Item::Trait(item) => item.ident.span(),
-        Item::TraitAlias(item) => item.ident.span(),
-        Item::Type(item) => item.ident.span(),
-        Item::Fn(item) => item.sig.ident.span(),
-        Item::Impl(item) => item.impl_token.span,
-        Item::Const(item) => item.ident.span(),
-        Item::Static(item) => item.ident.span(),
-        Item::Mod(item) => item.ident.span(),
-        Item::Use(item) => item.use_token.span,
-        other @ (Item::ExternCrate(_)
-        | Item::ForeignMod(_)
-        | Item::Macro(_)
-        | Item::Verbatim(_)
-        | _) => other.span(),
-    };
-    span.start().line
 }
 
 /// Whether the declaration at `at` or the `impl` blocks right after it
