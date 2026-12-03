@@ -2,10 +2,11 @@
 //!
 //! A generated file declares types, some with an `impl`, then free
 //! functions, and each of them uses only types and functions declared
-//! above it. The bodies also name declarations where the rule does not
-//! count a use: comments, doc comments, strings, `use` declarations,
-//! method calls, fields, paths through another type and calls from an
-//! `impl`. Half of the files end with the test module and a function
+//! above it, by name, through `self::` or with a turbofish. The bodies
+//! also name declarations where the rule does not count a use: comments,
+//! doc comments, strings, `use` declarations, method calls, fields, paths
+//! through another type or module and calls from an `impl`. Half of the
+//! files end with the test module and a function
 //! below it. Such a file passes. With one used declaration moved below
 //! the others, the file gets one finding, and the generator knows the
 //! line of the moved name and the line of its first use.
@@ -23,6 +24,8 @@ const MAX_DECLARATIONS: usize = 4;
 /// The most lines in a body, and the most `use` declarations at the top
 /// of a file.
 const MAX_LINES: usize = 3;
+/// What stands for a declared name in the text of a line.
+const NAME: &str = "NAME";
 /// The test module, with a function above the one it calls, and a
 /// function below the module that functions above it may call: the rule
 /// reads neither.
@@ -99,51 +102,68 @@ impl Line {
     }
 }
 
-/// What a line in the body of a function or a method holds.
-#[derive(Debug, Clone, Copy)]
-enum Mention {
-    /// `let _: T;`: a use of a type.
-    TypeUse,
-    /// A call of a function as the text writes it, `NAME` standing for the
-    /// name: a use when a function calls it; a call from an `impl` is not
-    /// one.
-    Call(&'static str),
-    /// `x.f();`: a method call.
-    MethodCall,
-    /// `x.f`: a field.
-    FieldRead,
-    /// `S { f: 0 }`: a field of a struct literal.
-    FieldLiteral,
-    /// `Other::T`: a path through another type.
-    OtherPath,
-    /// A comment with any name.
-    Comment,
-    /// A string literal with any name.
-    Text,
-}
-
-impl Mention {
-    /// What stands for the name of the function in a call.
-    const NAME: &str = "NAME";
-    const ALL: &[Self] = &[
-        Self::TypeUse,
-        Self::Call("NAME();"),
-        Self::Call("NAME::<u8>();"),
-        Self::MethodCall,
-        Self::FieldRead,
-        Self::FieldLiteral,
-        Self::OtherPath,
-        Self::Comment,
-        Self::Text,
-    ];
-}
-
 /// Where a body line stands: in the method of the `impl` of type `at`,
 /// or in free function `at`.
 #[derive(Debug, Clone, Copy)]
 enum Owner {
     Impl(usize),
     Function(usize),
+}
+
+/// What a line in the body of a function or a method holds: the text of
+/// the line with `NAME` for the name it mentions.
+#[derive(Debug, Clone, Copy)]
+enum Mention {
+    /// A use of a type.
+    TypeUse(&'static str),
+    /// A call of a function: a use when a function calls it; a call from
+    /// an `impl` is not one.
+    Call(&'static str),
+    /// A type through another path: a variant or an item of another
+    /// module, not a use.
+    OtherType(&'static str),
+    /// A function where it is not called: a method call, a field, a field
+    /// of a struct literal, a call through another path.
+    OtherFunction(&'static str),
+    /// Any name in a comment or a string literal.
+    Text(&'static str),
+}
+
+impl Mention {
+    const ALL: &[Self] = &[
+        Self::TypeUse("let _: NAME;"),
+        Self::TypeUse("let _: self::NAME;"),
+        Self::TypeUse("use self::NAME as _;"),
+        Self::Call("NAME();"),
+        Self::Call("NAME::<u8>();"),
+        Self::Call("self::NAME();"),
+        Self::OtherType("let _ = Other::NAME;"),
+        Self::OtherType("let _: module::NAME;"),
+        Self::OtherFunction("x.NAME();"),
+        Self::OtherFunction("let _ = x.NAME;"),
+        Self::OtherFunction("let _ = S { NAME: 0 };"),
+        Self::OtherFunction("Other::NAME();"),
+        Self::OtherFunction("module::NAME::<u8>();"),
+        Self::OtherFunction("Self::NAME();"),
+        Self::OtherFunction("crate::NAME();"),
+        Self::OtherFunction("::NAME();"),
+        Self::Text("// NAME"),
+        Self::Text("let _ = \"NAME\";"),
+    ];
+
+    /// Whether the rule counts the mention in a body of `owner` as a use.
+    const fn is_use(self, owner: Owner) -> bool {
+        match (self, owner) {
+            (Self::TypeUse(_), _) | (Self::Call(_), Owner::Function(1..)) => {
+                true
+            }
+            (Self::Call(_), Owner::Impl(_) | Owner::Function(0))
+            | (
+                Self::OtherType(_) | Self::OtherFunction(_) | Self::Text(_),
+                _,
+            ) => false,
+        }
+    }
 }
 
 /// A line of a body: what it holds, and the index that picks the name.
@@ -164,41 +184,31 @@ impl BodyLine {
     /// functions above it, or `late` when it is the first.
     fn line(self, owner: Owner, names: Names) -> Line {
         let index = self.index;
-        let ty = names.a_type(index);
-        let function = names.a_function(index);
-        let any = names.any(index);
-        let (statement, uses) = match (self.mention, owner) {
-            (Mention::TypeUse, Owner::Impl(at)) => {
-                let used = format!("T{}", index.index(at + 1));
-                (format!("let _: {used};"), Some(used))
+        let (template, name) = match (self.mention, owner) {
+            (Mention::TypeUse(template), Owner::Impl(at)) => {
+                (template, format!("T{}", index.index(at + 1)))
             }
-            (Mention::TypeUse, Owner::Function(_)) => {
-                (format!("let _: {ty};"), Some(ty))
+            (Mention::TypeUse(template) | Mention::OtherType(template), _) => {
+                (template, names.a_type(index))
             }
-            (Mention::Call(call), Owner::Impl(_)) => {
-                (call.replace(Mention::NAME, &function), None)
+            (Mention::Call(template), Owner::Function(0)) => {
+                (template, "late".to_owned())
             }
-            (Mention::Call(_), Owner::Function(0)) => {
-                ("late();".to_owned(), None)
+            (Mention::Call(template), Owner::Function(at)) => {
+                (template, format!("f{}", index.index(at)))
             }
-            (Mention::Call(call), Owner::Function(at)) => {
-                let used = format!("f{}", index.index(at));
-                (call.replace(Mention::NAME, &used), Some(used))
+            (Mention::Call(template) | Mention::OtherFunction(template), _) => {
+                (template, names.a_function(index))
             }
-            (Mention::MethodCall, _) => (format!("x.{function}();"), None),
-            (Mention::FieldRead, _) => (format!("let _ = x.{function};"), None),
-            (Mention::FieldLiteral, _) => {
-                (format!("let _ = S {{ {function}: 0 }};"), None)
-            }
-            (Mention::OtherPath, _) => (format!("let _ = Other::{ty};"), None),
-            (Mention::Comment, _) => (format!("// {any}"), None),
-            (Mention::Text, _) => (format!("let _ = \"{any}\";"), None),
+            (Mention::Text(template), _) => (template, names.any(index)),
         };
         let indent = match owner {
             Owner::Impl(_) => "        ",
             Owner::Function(_) => "    ",
         };
+        let statement = template.replace(NAME, &name);
         let text = format!("{indent}{statement}");
+        let uses = self.mention.is_use(owner).then_some(name);
         Line { text, uses }
     }
 }
@@ -347,11 +357,17 @@ struct Layout {
 }
 
 impl Layout {
+    /// What stands for the name a `use` declaration gives.
+    const ALIAS: &str = "ALIAS";
+    /// The forms of a `use` declaration of a name of the file.
+    const USES: &[&str] =
+        &["use self::NAME as ALIAS;", "use self::{NAME as ALIAS};"];
+
     fn strategy() -> impl Strategy<Value = Self> {
         let counts = (1..=MAX_DECLARATIONS, 1..=MAX_DECLARATIONS);
         counts.prop_flat_map(|(types, functions)| {
             let names = Names { types, functions };
-            let uses = vec(any::<Index>(), 0..=MAX_LINES);
+            let uses = vec((select(Self::USES), any::<Index>()), 0..=MAX_LINES);
             let types: Vec<_> = (0..types)
                 .map(|at| Group::type_strategy(at, names))
                 .collect();
@@ -369,24 +385,21 @@ impl Layout {
     }
 
     /// A file with a `use` declaration of any name for each of `uses`,
-    /// then `groups`, then `tests`, the test module, when given. The name
-    /// stands in braces, `use self::{T0 as A0};`: in `use self::T0` it
-    /// follows a path, and the rule drops that mention before it looks at
-    /// the `use`.
+    /// then `groups`, then `tests`, the test module, when given.
     fn new(
         names: Names,
-        uses: &[Index],
+        uses: &[(&str, Index)],
         groups: Vec<Group>,
         tests: Option<&str>,
     ) -> Self {
         let header = uses
             .iter()
             .zip(0..)
-            .map(|(&index, at)| {
-                Line::plain(format!(
-                    "use self::{{{} as A{at}}};",
-                    names.any(index)
-                ))
+            .map(|(&(template, index), at)| {
+                let text = template
+                    .replace(NAME, &names.any(index))
+                    .replace(Self::ALIAS, &format!("A{at}"));
+                Line::plain(text)
             })
             .collect();
         let tail = tests.map_or_else(Vec::new, |tests| {

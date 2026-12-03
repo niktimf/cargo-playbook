@@ -21,6 +21,10 @@ struct Mention<'a> {
 }
 
 impl Mention<'_> {
+    /// The first segment of a path to an item of the module the file
+    /// declares.
+    const THIS_MODULE: &str = "self";
+
     /// `.name`: a method call or a field access.
     const fn follows_dot(&self) -> bool {
         matches!(self.before, [.., dot] if dot.is_punct('.'))
@@ -37,24 +41,30 @@ impl Mention<'_> {
         }
     }
 
-    /// `Other::Name`: a variant or an associated item of another path.
-    const fn follows_path(&self) -> bool {
-        matches!(
-            self.before,
-            [.., first, second] if first.is_path_separator(second)
-        )
+    /// `Other::name`: the name follows a path that does not start at this
+    /// module with `self::`, so it names a variant, an associated item or
+    /// an item of another module. A path through `crate::` may lead to
+    /// this file too, but the file does not know where it stands in the
+    /// crate.
+    fn follows_other_path(&self) -> bool {
+        match self.before {
+            [.., segment, first, second] if first.is_path_separator(second) => {
+                !segment.is_ident(Self::THIS_MODULE)
+            }
+            [.., first, second] => first.is_path_separator(second),
+            _ => false,
+        }
     }
 }
 
 /// A declaration a use refers to: a free function is called, a type is
-/// named.
+/// named. For both, a name after a path other than `self::` is not a use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Declaration<'a> {
     /// A free function and its name: a method call `.name` and a field
-    /// `name:` are not uses.
+    /// `name:` are not uses either.
     Function(&'a str),
-    /// A type and its name: a variant or associated item `Enum::Name` is
-    /// not a use.
+    /// A type and its name.
     Type(&'a str),
 }
 
@@ -96,13 +106,14 @@ impl<'a> Declaration<'a> {
     }
 
     /// Whether `mention` of the declared name uses the declaration.
-    const fn is_used_by(self, mention: &Mention<'_>) -> bool {
-        match self {
+    fn is_used_by(self, mention: &Mention<'_>) -> bool {
+        let member = match self {
             Self::Function(_) => {
-                !mention.follows_dot() && !mention.precedes_colon()
+                mention.follows_dot() || mention.precedes_colon()
             }
-            Self::Type(_) => !mention.follows_path(),
-        }
+            Self::Type(_) => false,
+        };
+        !member && !mention.follows_other_path()
     }
 }
 

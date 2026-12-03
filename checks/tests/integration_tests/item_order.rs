@@ -123,6 +123,29 @@ fn a_path_through_another_type_is_not_a_use() {
 }
 
 #[test]
+fn a_call_through_another_type_or_module_is_not_a_use() {
+    let text = "fn caller() {\n    Other::helper();\n}\n\nfn helper() {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_path_through_self_is_a_use() {
+    let text = "fn make() -> self::Detail {\n    Detail\n}\n\nstruct Detail;\n";
+
+    let findings = order_findings(text);
+
+    assert!(let [finding] = findings.as_slice());
+    check!(finding.rule() == Rule::ItemOrder);
+    check!(finding.line().get() == 5);
+    check!(
+        finding.message() == "Detail is declared below its first use at line 1"
+    );
+}
+
+#[test]
 fn names_in_comments_and_strings_are_not_uses() {
     let text = "/// Calls helper.\nfn caller() -> &'static str {\n    \
                 // helper\n    \"helper\"\n}\n\nfn helper() {}\n";
@@ -159,6 +182,21 @@ fn a_use_declaration_is_not_a_use() {
     let findings = order_findings(text);
 
     assert!(findings.is_empty());
+}
+
+#[test]
+fn a_use_declaration_inside_a_function_is_a_use() {
+    let text = "fn pick() {\n    use self::Detail::*;\n}\n\n\
+                #[derive(Debug)]\nenum Detail {\n    First,\n}\n";
+
+    let findings = order_findings(text);
+
+    assert!(let [finding] = findings.as_slice());
+    check!(finding.rule() == Rule::ItemOrder);
+    check!(finding.line().get() == 6);
+    check!(
+        finding.message() == "Detail is declared below its first use at line 2"
+    );
 }
 
 #[test]

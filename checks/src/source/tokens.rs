@@ -153,6 +153,11 @@ impl Token {
         }
     }
 
+    /// Whether the token is the identifier or keyword `name`.
+    pub(crate) fn is_ident(&self, name: &str) -> bool {
+        matches!(self, Self::Ident { name: found, .. } if found == name)
+    }
+
     /// Whether the token is the punctuation character `ch`.
     pub(crate) const fn is_punct(&self, ch: char) -> bool {
         matches!(*self, Self::Punct { ch: found, .. } if found == ch)
