@@ -16,14 +16,16 @@ struct SourceTree<'a> {
 impl SourceTree<'_> {
     /// The source files, as paths relative to the root, in path order.
     fn files(&self) -> walkdir::Result<Vec<PathBuf>> {
-        WalkDir::new(self.root)
+        let entries = WalkDir::new(self.root)
             .sort_by_file_name()
             .into_iter()
             .filter_entry(Self::is_entered)
-            .filter_map(|entry| {
-                entry.map(|entry| self.source(&entry)).transpose()
-            })
-            .collect()
+            .collect::<walkdir::Result<Vec<_>>>()?;
+        let sources = entries
+            .iter()
+            .filter_map(|entry| self.source(entry))
+            .collect();
+        Ok(sources)
     }
 
     /// Whether the walk goes into `entry`: the root, or anything but build
