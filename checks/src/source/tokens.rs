@@ -2,7 +2,12 @@
 //! left out: they reach the token stream as `#[doc = "..."]` attributes,
 //! and a name in a comment is not a use.
 
-use proc_macro2::{Delimiter, Group, Spacing, TokenStream, TokenTree};
+use std::num::NonZeroUsize;
+use std::ops::RangeInclusive;
+
+use proc_macro2::{
+    Delimiter, Group, LineColumn, Spacing, TokenStream, TokenTree,
+};
 
 /// The trees of a token stream in order, its doc attributes left out.
 struct CodeTrees<'a> {
@@ -69,19 +74,22 @@ impl<'a> Iterator for CodeTrees<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Token {
     /// An identifier or keyword.
-    Ident { name: String, line: usize },
+    Ident { name: String, line: NonZeroUsize },
     /// A punctuation character; `Joint` spacing when the next character
     /// belongs to the same operator, like the first `:` of `::`.
     Punct {
         ch: char,
         spacing: Spacing,
-        line: usize,
+        line: NonZeroUsize,
     },
     /// A literal, which spans `first` to `last`: a string can take several
     /// lines.
-    Literal { first: usize, last: usize },
+    Literal {
+        first: NonZeroUsize,
+        last: NonZeroUsize,
+    },
     /// The opening or closing delimiter of a group.
-    Delimiter { line: usize },
+    Delimiter { line: NonZeroUsize },
 }
 
 impl Token {
@@ -97,39 +105,51 @@ impl Token {
     /// tokens of its contents.
     fn tree_tokens(tree: &TokenTree) -> Vec<Self> {
         match tree {
-            TokenTree::Ident(ident) => vec![Self::Ident {
-                name: ident.to_string(),
-                line: ident.span().start().line,
-            }],
-            TokenTree::Punct(punct) => vec![Self::Punct {
-                ch: punct.as_char(),
-                spacing: punct.spacing(),
-                line: punct.span().start().line,
-            }],
-            TokenTree::Literal(literal) => vec![Self::Literal {
-                first: literal.span().start().line,
-                last: literal.span().end().line,
-            }],
+            TokenTree::Ident(ident) => {
+                let line = Self::line_at(ident.span().start());
+                vec![Self::Ident {
+                    name: ident.to_string(),
+                    line,
+                }]
+            }
+            TokenTree::Punct(punct) => {
+                let line = Self::line_at(punct.span().start());
+                vec![Self::Punct {
+                    ch: punct.as_char(),
+                    spacing: punct.spacing(),
+                    line,
+                }]
+            }
+            TokenTree::Literal(literal) => {
+                let first = Self::line_at(literal.span().start());
+                let last = Self::line_at(literal.span().end());
+                vec![Self::Literal { first, last }]
+            }
             TokenTree::Group(group) => {
-                let open = Self::Delimiter {
-                    line: group.span_open().start().line,
-                };
-                let close = Self::Delimiter {
-                    line: group.span_close().start().line,
-                };
+                let open_line = Self::line_at(group.span_open().start());
+                let close_line = Self::line_at(group.span_close().start());
+                let open = Self::Delimiter { line: open_line };
+                let close = Self::Delimiter { line: close_line };
                 let inner = Self::flatten(group.stream());
                 [vec![open], inner, vec![close]].concat()
             }
         }
     }
 
+    /// The line at `position`. proc-macro2 counts lines from 1 and gives 0
+    /// only when built with `cfg(fuzzing)`; such a position points at the
+    /// first line, as a finding about the whole file does.
+    pub(crate) fn line_at(position: LineColumn) -> NonZeroUsize {
+        NonZeroUsize::new(position.line).unwrap_or(NonZeroUsize::MIN)
+    }
+
     /// The lines the token spans.
-    pub(crate) const fn lines(&self) -> (usize, usize) {
+    pub(crate) const fn lines(&self) -> RangeInclusive<NonZeroUsize> {
         match *self {
             Self::Ident { line, .. }
             | Self::Punct { line, .. }
-            | Self::Delimiter { line } => (line, line),
-            Self::Literal { first, last } => (first, last),
+            | Self::Delimiter { line } => RangeInclusive::new(line, line),
+            Self::Literal { first, last } => RangeInclusive::new(first, last),
         }
     }
 

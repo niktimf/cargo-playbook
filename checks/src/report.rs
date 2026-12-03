@@ -3,9 +3,8 @@
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
-use proc_macro2::LineColumn;
-
 use crate::rule::Rule;
+use crate::source::Token;
 
 /// One place where a file breaks a rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,16 +38,9 @@ impl Finding {
 
     /// The finding for a file that does not parse.
     pub(crate) fn syntax(error: &syn::Error) -> Self {
-        let line = Self::line_at(error.span().start());
+        let line = Token::line_at(error.span().start());
         let message = error.to_string();
         Self::new(line, Rule::Syntax, message)
-    }
-
-    /// The line of a finding at `position`. proc-macro2 counts lines from 1;
-    /// a position without a line points at the first line, as a finding
-    /// about the whole file does.
-    pub(crate) fn line_at(position: LineColumn) -> NonZeroUsize {
-        NonZeroUsize::new(position.line).unwrap_or(Self::WHOLE_FILE_LINE)
     }
 
     /// The line the finding points at, counted from 1.

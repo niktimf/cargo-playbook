@@ -1,6 +1,7 @@
 //! Marker comments: the rules a file exempts itself from.
 
 use std::collections::HashSet;
+use std::num::NonZeroUsize;
 use std::ops::RangeInclusive;
 
 use proc_macro2::TokenStream;
@@ -11,14 +12,14 @@ use crate::rule::Rule;
 /// A line that reads `// cargo-playbook(<rule>): <reason>`: its number and
 /// the rule it names.
 struct MarkerLine {
-    number: usize,
+    number: NonZeroUsize,
     rule: Rule,
 }
 
 impl MarkerLine {
     /// The marker line `line` is, numbered `number`. A name that is not a
     /// rule makes the line an ordinary comment, not a broken marker.
-    fn parse(line: &str, number: usize) -> Option<Self> {
+    fn parse(line: &str, number: NonZeroUsize) -> Option<Self> {
         let marker = line.trim_start().strip_prefix(Rule::MARKER_OPEN)?;
         let (name, reason) = marker.split_once(Rule::MARKER_CLOSE)?;
         let has_reason = reason.starts_with(|c: char| !c.is_whitespace());
@@ -31,7 +32,7 @@ impl MarkerLine {
 enum LiteralLines {
     /// From the line after the one each multiline literal opens on to the
     /// line it closes on.
-    Known(Vec<RangeInclusive<usize>>),
+    Known(Vec<RangeInclusive<NonZeroUsize>>),
     /// The text does not split into tokens, so where its literals are is
     /// not known.
     Unknown,
@@ -47,7 +48,8 @@ impl LiteralLines {
             .into_iter()
             .filter_map(|token| match token {
                 Token::Literal { first, last } if first < last => {
-                    Some(first + 1..=last)
+                    let after_first = first.saturating_add(1);
+                    Some(after_first..=last)
                 }
                 Token::Ident { .. }
                 | Token::Punct { .. }
@@ -62,7 +64,7 @@ impl LiteralLines {
     /// known no line does, so every marker line of a text that does not
     /// split into tokens counts, as the `syntax` marker of a broken file
     /// needs.
-    fn contain(&self, number: usize) -> bool {
+    fn contain(&self, number: NonZeroUsize) -> bool {
         match self {
             Self::Known(literals) => {
                 literals.iter().any(|lines| lines.contains(&number))
@@ -82,7 +84,7 @@ impl Markers {
     pub(crate) fn read(text: &str) -> Self {
         let lines: Vec<MarkerLine> = text
             .lines()
-            .zip(1..)
+            .zip(NonZeroUsize::MIN..)
             .filter_map(|(line, number)| MarkerLine::parse(line, number))
             .collect();
         // Only a file with a line that reads like a marker is split into

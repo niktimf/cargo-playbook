@@ -139,11 +139,11 @@ impl<'a> Entry<'a> {
             | Item::Verbatim(_)
             | _) => other.span(),
         };
-        Finding::line_at(span.start())
+        Token::line_at(span.start())
     }
 
     /// The line of the first use of `declaration` in the item.
-    fn first_use(&self, declaration: Declaration<'_>) -> Option<usize> {
+    fn first_use(&self, declaration: Declaration<'_>) -> Option<NonZeroUsize> {
         self.tokens.iter().enumerate().find_map(|(at, token)| {
             let Token::Ident { name: word, line } = token else {
                 return None;
@@ -232,7 +232,7 @@ impl<'a> Entries<'a> {
         at: usize,
         user: &Entry<'_>,
         declaration: Declaration<'_>,
-    ) -> Option<usize> {
+    ) -> Option<NonZeroUsize> {
         if !declaration.must_precede(&user.kind) {
             return None;
         }

@@ -5,7 +5,7 @@ use std::num::NonZeroUsize;
 
 use crate::report::Finding;
 use crate::rule::{FileRule, Rule};
-use crate::source::SourceFile;
+use crate::source::{SourceFile, Token};
 
 /// The `file-size` rule: a file holds at most `max_lines` code lines. A
 /// code line holds at least one token; blank lines, comments and the test
@@ -31,13 +31,8 @@ impl FileRule for FileSize {
     }
 
     fn check(&self, file: &SourceFile) -> Vec<Finding> {
-        let lines: BTreeSet<usize> = file
-            .code_tokens()
-            .flat_map(|token| {
-                let (first, last) = token.lines();
-                first..=last
-            })
-            .collect();
+        let lines: BTreeSet<NonZeroUsize> =
+            file.code_tokens().flat_map(Token::lines).collect();
         let count = lines.len();
         let limit = self.max_lines;
         if count <= limit.get() {
