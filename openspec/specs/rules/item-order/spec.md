@@ -59,7 +59,7 @@
 - **THEN** у файла нет findings
 
 #### Scenario: Объявление `use`
-- **WHEN** `use self::Detail as Alias;` стоит выше `struct Detail`, а
+- **WHEN** `use self::{Detail as Alias};` стоит выше `struct Detail`, а
   других упоминаний `Detail` выше объявления нет
 - **THEN** у файла нет findings
 

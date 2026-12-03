@@ -140,7 +140,7 @@ fn items_of_the_test_module_are_not_ordered() {
 
 #[test]
 fn a_use_declaration_is_not_a_use() {
-    let text = "use self::Detail as Alias;\n\nstruct Detail;\n";
+    let text = "use self::{Detail as Alias};\n\nstruct Detail;\n";
 
     let findings = order_findings(text);
 
