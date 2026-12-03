@@ -27,7 +27,7 @@ impl FileRule for FileSize {
 
     fn summary(&self) -> &'static str {
         "the file holds at most the limit of code lines; blank lines, \
-         comments and the test module do not count"
+         comments and items under `#[cfg(test)]` do not count"
     }
 
     fn check(&self, file: &SourceFile) -> Vec<Finding> {

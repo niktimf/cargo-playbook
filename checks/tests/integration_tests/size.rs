@@ -142,7 +142,7 @@ fn items_of_the_test_module_are_not_api() {
 }
 
 #[test]
-fn an_item_after_the_test_module_does_not_count() {
+fn an_item_after_the_test_module_counts_its_lines() {
     let text =
         "const ONE: u8 = 1;\n#[cfg(test)]\nmod tests {}\nconst TWO: u8 = 2;\n";
     let limits =
@@ -150,7 +150,35 @@ fn an_item_after_the_test_module_does_not_count() {
 
     let report = check_one(text, limits);
 
-    assert!(report.findings().is_empty());
+    assert!(let [finding] = report.findings());
+    check!(finding.rule() == Rule::FileSize);
+    check!(finding.message() == "2 code lines, the limit is 1");
+}
+
+#[test]
+fn a_test_module_at_the_start_of_a_file_leaves_the_lines_below_counted() {
+    let text = "#[cfg(test)]\nmod support;\n\nconst ONE: u8 = 1;\n\
+                const TWO: u8 = 2;\n";
+    let limits =
+        Limits::new(NonZeroUsize::MIN, Limits::DEFAULT.visible_items());
+
+    let report = check_one(text, limits);
+
+    assert!(let [finding] = report.findings());
+    check!(finding.rule() == Rule::FileSize);
+    check!(finding.message() == "2 code lines, the limit is 1");
+}
+
+#[test]
+fn an_item_after_the_test_module_counts_as_api() {
+    let text = "#[cfg(test)]\nmod tests {}\npub fn one() {}\npub fn two() {}\n";
+    let limits = Limits::new(Limits::DEFAULT.code_lines(), NonZeroUsize::MIN);
+
+    let report = check_one(text, limits);
+
+    assert!(let [finding] = report.findings());
+    check!(finding.rule() == Rule::FileApi);
+    check!(finding.message() == "2 visible items, the limit is 1");
 }
 
 #[test]

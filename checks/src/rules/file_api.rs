@@ -74,14 +74,13 @@ impl FileRule for FileApi {
 
     fn summary(&self) -> &'static str {
         "at most the limit of top-level items is visible outside the \
-         file (`pub`, `pub(crate)`, `pub(super)`); methods, `pub use` \
-         and `pub mod` do not count"
+         file (`pub`, `pub(crate)`, `pub(super)`); methods, `pub use`, \
+         `pub mod` and items under `#[cfg(test)]` do not count"
     }
 
     fn check(&self, file: &SourceFile) -> Vec<Finding> {
         let count = file
-            .items()
-            .iter()
+            .code_items()
             .filter(|item| Self::is_api(item.item()))
             .count();
         let limit = self.max_items;

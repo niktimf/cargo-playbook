@@ -50,13 +50,13 @@ Options:
 ## Rules
 
 - `file-size`: a file holds at most 250 code lines. A code line holds at
-  least one token: blank lines, comments, doc comments and the test module
-  (the first top-level item under `#[cfg(test)]` and everything after it)
-  do not count.
+  least one token: blank lines, comments, doc comments and top-level items
+  under `#[cfg(test)]` do not count, wherever such an item stands.
 - `file-api`: at most 5 top-level items are visible outside the file:
   functions, types, traits, constants and statics with `pub`, `pub(crate)`
-  or `pub(super)`. Methods, `pub use` and `pub mod` do not count, so a
-  `lib.rs` or `mod.rs` that only declares and re-exports passes.
+  or `pub(super)`. Methods, `pub use`, `pub mod` and items under
+  `#[cfg(test)]` do not count, so a `lib.rs` or `mod.rs` that only
+  declares and re-exports passes.
 - `item-order`: a type is declared above the first type, `impl` or free
   function that uses it (a field, a signature, a body), a free function
   above the first function that calls it, and an inherent `impl` follows
@@ -69,7 +69,10 @@ Options:
   before all types and `impl` blocks, so they may use a type declared
   below them, and free functions come after them, so a function used only
   by `impl` blocks may stand below them. A macro call is ordered by the
-  items it expands to, so a type it uses stands above it.
+  items it expands to, so a type it uses stands above it. The rule reads
+  nothing inside a top-level item under `#[cfg(test)]`, but such an item
+  between a type and its inherent `impl` stands between them, unless it
+  is an `impl` of that type.
 - `syntax`: the file parses. The other rules need the syntax tree, so for
   a file that does not parse they are reported as not checked.
 

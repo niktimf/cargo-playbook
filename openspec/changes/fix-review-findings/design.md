@@ -52,6 +52,11 @@
 требует спека о `impl`. Альтернатива, выбросить тестовые элементы из
 записей, убрала бы этот finding молча.
 
+`Kind::Test` хранит имя типа, когда тестовый элемент — `impl`: спека о
+`impl` разрешает другие `impl` того же типа между типом и его inherent
+`impl`, и `impl` под `#[cfg(test)]` тоже. На реестре так стоит
+`#[cfg(test)] impl Serialize for ValidGlobSet` в `cargo-deny`.
+
 ### `--rules` и опции проверки
 
 `--rules` получает `conflicts_with_all` с `root`, `format`,

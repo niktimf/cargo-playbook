@@ -1,10 +1,9 @@
 //! Properties of the two limit rules over generated files. A file is made
 //! of pieces of Rust that hold a known number of code lines or visible
-//! items, mixed with blank lines and comments, and sometimes ends with the
-//! test module and items after it. Whatever the mix, the count of the
-//! pieces decides the finding.
+//! items, mixed with blank lines, comments and items under `#[cfg(test)]`
+//! anywhere among them. Whatever the mix, the count of the pieces decides
+//! the finding.
 
-use std::iter;
 use std::num::NonZeroUsize;
 use std::ops::RangeInclusive;
 
@@ -18,7 +17,7 @@ use crate::check_one;
 /// The most pieces in the body of a generated file.
 const MAX_PIECES: usize = 24;
 /// How far from the count of a file a generated limit goes; also the most
-/// `//!` lines and items after the test module.
+/// `//!` lines.
 const REACH: usize = 3;
 
 /// A piece of a generated file: Rust text with `NAME` where an item takes
@@ -81,14 +80,13 @@ impl Piece {
         Self::new("struct NAME;\nimpl NAME {\n    pub fn method() {}\n}\n", 0),
         Self::new("macro_rules! NAME {\n    () => {};\n}\n", 0),
     ];
-    /// The test module: neither rule counts it.
-    const TEST_MODULE: Self =
-        Self::new("#[cfg(test)]\nmod NAME {\n    pub fn helper() {}\n}\n", 0);
-    /// Items after the test module: neither rule counts them either.
-    const AFTER_TESTS: &[Self] = &[
-        Self::new("pub fn NAME() {}\n", 0),
-        Self::new("const NAME: u8 = 0;\n", 0),
+    /// Items under `#[cfg(test)]`, the attribute first or not: neither rule
+    /// counts them, wherever they stand.
+    const TESTS: &[Self] = &[
+        Self::new("#[cfg(test)]\nmod NAME {\n    pub fn helper() {}\n}\n", 0),
+        Self::new("#[cfg(test)]\nmod NAME;\n", 0),
         Self::new("#[cfg(test)]\npub fn NAME() {}\n", 0),
+        Self::new("#[derive(Debug)]\n#[cfg(test)]\npub struct NAME;\n", 0),
     ];
 
     const fn new(text: &'static str, counted: usize) -> Self {
@@ -119,24 +117,22 @@ impl Sample {
     }
 }
 
-/// Files of `items` mixed with fillers, after up to `REACH` `//!` lines;
-/// half of them end with the test module and items after it.
+/// Files of `items` mixed with fillers and test items, after up to
+/// `REACH` `//!` lines.
 fn files_of(
     items: impl Strategy<Value = Piece>,
 ) -> impl Strategy<Value = Sample> {
     let header = vec(Just(Piece::HEADER), 0..=REACH);
     let body = vec(
-        prop_oneof![1 => select(Piece::FILLERS), 2 => items],
+        prop_oneof![
+            2 => select(Piece::FILLERS),
+            4 => items,
+            1 => select(Piece::TESTS),
+        ],
         1..=MAX_PIECES,
     );
-    let tests = vec(select(Piece::AFTER_TESTS), 0..=REACH).prop_map(|after| {
-        iter::once(Piece::TEST_MODULE)
-            .chain(after)
-            .collect::<Vec<_>>()
-    });
-    let tail = prop_oneof![Just(Vec::new()), tests];
-    (header, body, tail).prop_map(|parts| {
-        let parts: [Vec<Piece>; 3] = parts.into();
+    (header, body).prop_map(|parts| {
+        let parts: [Vec<Piece>; 2] = parts.into();
         Sample::of(&parts.concat())
     })
 }

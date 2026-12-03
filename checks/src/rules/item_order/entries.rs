@@ -11,7 +11,7 @@ use syn::spanned::Spanned;
 use super::kind::Kind;
 use crate::report::Finding;
 use crate::rule::Rule;
-use crate::source::{SourceFile, SourceItem, Token};
+use crate::source::{Role, SourceFile, SourceItem, Token};
 
 /// An identifier among the tokens of an item: the tokens before it and
 /// after it.
@@ -78,7 +78,8 @@ impl<'a> Declaration<'a> {
             | Kind::TraitImpl(_)
             | Kind::Use
             | Kind::MacroCall
-            | Kind::Other => None,
+            | Kind::Other
+            | Kind::Test(_) => None,
         }
     }
 
@@ -90,8 +91,8 @@ impl<'a> Declaration<'a> {
     }
 
     /// Whether the declaration has to stand above an item of kind `user`
-    /// that uses it. A `use` declaration names items without using them.
-    /// The rest follows the groups of clippy's
+    /// that uses it. A `use` declaration names items without using them,
+    /// and the rule reads nothing inside a test item. The rest follows the groups of clippy's
     /// `arbitrary_source_item_ordering`: constants, statics, macro
     /// definitions and modules come before all types and `impl` blocks, so
     /// they may use a type declared below them, and free functions come
@@ -101,7 +102,9 @@ impl<'a> Declaration<'a> {
     const fn must_precede(self, user: &Kind) -> bool {
         match self {
             Self::Function(_) => matches!(user, Kind::Fn(_)),
-            Self::Type(_) => !matches!(user, Kind::Use | Kind::Other),
+            Self::Type(_) => {
+                !matches!(user, Kind::Use | Kind::Other | Kind::Test(_))
+            }
         }
     }
 
@@ -128,7 +131,10 @@ struct Entry<'a> {
 impl<'a> Entry<'a> {
     fn new(source_item: &'a SourceItem) -> Self {
         let item = source_item.item();
-        let kind = Kind::of(item);
+        let kind = match source_item.role() {
+            Role::Code => Kind::of(item),
+            Role::Test => Kind::of_test(item),
+        };
         let line = Self::keyword_line(item);
         let tokens = source_item.tokens();
         Self { kind, line, tokens }
@@ -179,10 +185,14 @@ impl<'a> Entry<'a> {
         self.first_use(declaration).is_some()
     }
 
+    /// Whether the item is an `impl` block of type `name`, under
+    /// `#[cfg(test)]` or not.
     fn is_impl_of(&self, name: &str) -> bool {
         matches!(
             &self.kind,
-            Kind::InherentImpl(Some(of)) | Kind::TraitImpl(Some(of))
+            Kind::InherentImpl(Some(of))
+                | Kind::TraitImpl(Some(of))
+                | Kind::Test(Some(of))
                 if of == name
         )
     }

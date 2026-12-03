@@ -25,6 +25,11 @@ pub(super) enum Kind {
     /// Any other item: a constant, a static, a macro definition, a module,
     /// an `extern crate` or an `extern` block.
     Other,
+    /// An item under `#[cfg(test)]`, and the last name of the type it is
+    /// for when it is an `impl` block. The rule reads nothing inside it:
+    /// it declares no name and uses none, but it stands between the items
+    /// around it, unless it is an `impl` of their type.
+    Test(Option<String>),
 }
 
 impl Kind {
@@ -56,6 +61,17 @@ impl Kind {
             | Item::Verbatim(_)
             | _ => Self::Other,
         }
+    }
+
+    /// What `item`, an item under `#[cfg(test)]`, is: the type it is for
+    /// when it is an `impl` block.
+    pub(super) fn of_test(item: &Item) -> Self {
+        let of = if let Item::Impl(item) = item {
+            Self::type_name(&item.self_ty)
+        } else {
+            None
+        };
+        Self::Test(of)
     }
 
     /// The last name of the type an `impl` block is for.
@@ -90,7 +106,8 @@ impl Kind {
             | Self::TraitImpl(_)
             | Self::Use
             | Self::MacroCall
-            | Self::Other => None,
+            | Self::Other
+            | Self::Test(_) => None,
         }
     }
 }

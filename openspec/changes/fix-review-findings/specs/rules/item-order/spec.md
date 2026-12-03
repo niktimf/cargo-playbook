@@ -61,8 +61,10 @@
 `cargo playbook` SHALL NOT проверять порядок элементов верхнего уровня с
 атрибутом `#[cfg(test)]` и того, что внутри них: такой элемент ничего не
 объявляет и ничего не использует. Элементы без атрибута SHALL
-проверяться, где бы ни стоял тестовый модуль. Порядок методов внутри
-`impl` SHALL NOT проверяться.
+проверяться, где бы ни стоял тестовый модуль. Элемент с атрибутом между
+типом и его inherent `impl` SHALL считаться стоящим между ними, кроме
+`impl` того же типа: он, как любой другой `impl` типа, finding-а SHALL
+NOT давать. Порядок методов внутри `impl` SHALL NOT проверяться.
 
 #### Scenario: Помощник внутри тестового модуля
 - **WHEN** внутри модуля с `#[cfg(test)]` функция вызывает функцию,
@@ -75,6 +77,20 @@
 - **THEN** у файла нет findings
 
 #### Scenario: Тестовый модуль в начале файла
-- **WHEN** файл начинается с `#[cfg(test)] mod support;`, ниже
-  `fn caller()` вызывает `helper()`, а `fn helper()` стоит ниже неё
-- **THEN** у файла один finding `item-order` на строке `fn helper`
+- **WHEN** файл начинается с `#[cfg(test)] mod support;` на строках 1-2,
+  `fn caller()` на строке 4 вызывает `helper()` на строке 5, а
+  `fn helper() {}` стоит на строке 8
+- **THEN** у файла один finding `item-order` на строке 8 с текстом
+  `helper is declared below its first use at line 5`
+
+#### Scenario: Тестовый модуль между типом и его `impl`
+- **WHEN** `struct Invoice;` на строке 1, `#[cfg(test)] mod tests {}` на
+  строках 3-4 и `impl Invoice {}` на строке 6
+- **THEN** у файла один finding `item-order` на строке 6 с текстом
+  `impl Invoice is not right after its type (line 1): line 4 stands
+  between`
+
+#### Scenario: Тестовый `impl` между типом и его `impl`
+- **WHEN** за `struct Invoice;` стоит `impl Default for Invoice` с
+  атрибутом `#[cfg(test)]`, а за ним `impl Invoice {}`
+- **THEN** у файла нет findings

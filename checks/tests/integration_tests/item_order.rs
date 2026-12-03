@@ -176,6 +176,48 @@ fn items_of_the_test_module_are_not_ordered() {
 }
 
 #[test]
+fn a_test_module_at_the_start_of_a_file_leaves_the_items_below_checked() {
+    let text = "#[cfg(test)]\nmod support;\n\n\
+                fn caller() {\n    helper();\n}\n\nfn helper() {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(let [finding] = findings.as_slice());
+    check!(finding.rule() == Rule::ItemOrder);
+    check!(finding.line().get() == 8);
+    check!(
+        finding.message() == "helper is declared below its first use at line 5"
+    );
+}
+
+#[test]
+fn a_test_module_between_a_type_and_its_impl_stands_between_them() {
+    let text =
+        "struct Invoice;\n\n#[cfg(test)]\nmod tests {}\n\nimpl Invoice {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(let [finding] = findings.as_slice());
+    check!(finding.rule() == Rule::ItemOrder);
+    check!(finding.line().get() == 6);
+    check!(
+        finding.message()
+            == "impl Invoice is not right after its type (line 1): line 4 \
+                stands between"
+    );
+}
+
+#[test]
+fn a_test_impl_of_the_type_may_stand_between_it_and_its_impl() {
+    let text = "struct Invoice;\n\n#[cfg(test)]\nimpl Default for Invoice {\n    \
+                fn default() -> Self {\n        Self\n    }\n}\n\nimpl Invoice {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(findings.is_empty());
+}
+
+#[test]
 fn a_use_declaration_is_not_a_use() {
     let text = "use self::{Detail as Alias};\n\nstruct Detail;\n";
 
