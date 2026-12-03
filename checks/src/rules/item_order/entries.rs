@@ -250,12 +250,13 @@ impl<'a> Entries<'a> {
             .iter()
             .find_map(|user| self.use_above(at, user, declaration))?;
         let name = declaration.name();
+        let message = format!(
+            "{name} is declared below its first use at line {first_use}"
+        );
         Some(Finding {
             line: entry.line,
             rule: Rule::ItemOrder,
-            message: format!(
-                "{name} is declared below its first use at line {first_use}"
-            ),
+            message,
         })
     }
 
@@ -276,14 +277,15 @@ impl<'a> Entries<'a> {
             .get(type_at + 1..at)?
             .iter()
             .find(|other| !other.is_impl_of(name))?;
+        let message = format!(
+            "impl {name} is not right after its type (line {}): line {} stands \
+             between",
+            ty.line, between.line
+        );
         Some(Finding {
             line: entry.line,
             rule: Rule::ItemOrder,
-            message: format!(
-                "impl {name} is not right after its type (line {}): line {} \
-                 stands between",
-                ty.line, between.line
-            ),
+            message,
         })
     }
 

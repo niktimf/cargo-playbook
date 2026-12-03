@@ -78,11 +78,15 @@ fn write_json(out: &mut impl Write, report: &Report) -> io::Result<()> {
         .files
         .iter()
         .flat_map(|file| {
-            file.findings.iter().map(|finding| JsonFinding {
-                file: file.path.display().to_string(),
-                line: finding.line,
-                rule: finding.rule.into(),
-                message: &finding.message,
+            let path = file.path.display().to_string();
+            file.findings.iter().map(move |finding| {
+                let rule = finding.rule.into();
+                JsonFinding {
+                    file: path.clone(),
+                    line: finding.line,
+                    rule,
+                    message: &finding.message,
+                }
             })
         })
         .collect();
@@ -91,12 +95,10 @@ fn write_json(out: &mut impl Write, report: &Report) -> io::Result<()> {
         .iter()
         .filter(|file| !file.unchecked.is_empty())
         .map(|file| {
+            let path = file.path.display().to_string();
             let rules =
                 file.unchecked.iter().map(|&rule| rule.into()).collect();
-            JsonUnchecked {
-                file: file.path.display().to_string(),
-                rules,
-            }
+            JsonUnchecked { file: path, rules }
         })
         .collect();
     let json = JsonReport {
