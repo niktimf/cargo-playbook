@@ -27,8 +27,16 @@ pub(crate) struct Args {
     pub(crate) format: Format,
     #[command(flatten)]
     pub(crate) settings: Settings,
-    /// List the rules and exit without checking.
-    #[arg(long)]
+    /// List the rules and exit without checking; takes no other option.
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "root",
+            "format",
+            "max_code_lines",
+            "max_visible_items",
+        ]
+    )]
     pub(crate) rules: bool,
 }
 

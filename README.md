@@ -45,7 +45,7 @@ Options:
   an agent;
 - `--max-code-lines <LINES>`, `--max-visible-items <ITEMS>`: limits that
   override `Cargo.toml`;
-- `--rules`: list the rules and exit.
+- `--rules`: list the rules and exit; it takes no other option.
 
 ## Rules
 

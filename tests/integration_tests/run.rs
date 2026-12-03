@@ -31,6 +31,14 @@ fn run(root: &Path, args: &[&str]) -> Assert {
         .assert()
 }
 
+/// `cargo playbook` run with `args` alone, without `--root`.
+fn run_without_root(args: &[&str]) -> Assert {
+    cargo_bin_cmd!("cargo-playbook")
+        .arg("playbook")
+        .args(args)
+        .assert()
+}
+
 /// The standard output of a run, as text.
 fn stdout(result: &Assert) -> String {
     String::from_utf8_lossy(&result.get_output().stdout).into_owned()
@@ -196,9 +204,7 @@ fn the_json_report_lists_unchecked_rules() {
 
 #[test]
 fn the_rules_list_names_every_rule_and_its_marker() {
-    let dir = workspace(&[]);
-
-    let result = run(dir.path(), &["--rules"]);
+    let result = run_without_root(&["--rules"]);
 
     result
         .code(0)
@@ -206,6 +212,22 @@ fn the_rules_list_names_every_rule_and_its_marker() {
         .stdout(contains(
             "exempt a file: // cargo-playbook(file-size): <reason>",
         ));
+}
+
+#[test]
+fn the_rules_list_with_a_report_format_fails_the_run() {
+    let result = run_without_root(&["--rules", "--format", "json"]);
+
+    result.code(2).stdout("").stderr(contains("--format"));
+}
+
+#[test]
+fn the_rules_list_with_a_root_fails_the_run() {
+    let dir = workspace(&[]);
+
+    let result = run(dir.path(), &["--rules"]);
+
+    result.code(2).stdout("").stderr(contains("--root"));
 }
 
 #[test]
