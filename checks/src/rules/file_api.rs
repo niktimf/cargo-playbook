@@ -6,7 +6,7 @@ use syn::{Item, Visibility};
 
 use crate::report::Finding;
 use crate::rule::{FileRule, Rule};
-use crate::source::{SourceFile, SourceItem};
+use crate::source::SourceFile;
 
 /// The `file-api` rule: at most `max_items` top-level items are visible
 /// outside the file.
@@ -17,6 +17,12 @@ pub(super) struct FileApi {
 impl FileApi {
     pub(super) const fn new(max_items: NonZeroUsize) -> Self {
         Self { max_items }
+    }
+
+    /// Whether `item` is part of the API of its file: a function, a type, a
+    /// trait, a constant or a static that is visible outside the file.
+    fn is_api(item: &Item) -> bool {
+        Self::counted_visibility(item).is_some_and(Self::is_visible_outside)
     }
 
     /// The visibility of an item the rule counts: a function, a type, a
@@ -72,9 +78,7 @@ impl FileRule for FileApi {
         let count = file
             .items()
             .iter()
-            .map(SourceItem::item)
-            .filter_map(Self::counted_visibility)
-            .filter(|visibility| Self::is_visible_outside(visibility))
+            .filter(|item| Self::is_api(item.item()))
             .count();
         let limit = self.max_items;
         if count <= limit.get() {
