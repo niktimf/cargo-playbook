@@ -87,9 +87,9 @@ disallowed-methods = [
     { path = "std::env::args_os", reason = "core is pure: parse arguments in the shell and pass a typed value" },
     { path = "std::env::current_dir", reason = "core is pure: resolve paths in the shell and pass them as arguments" },
     # Core: randomness and generated identifiers come from the shell.
-    { path = "rand::random", reason = "core is pure: generate randomness in the shell and pass the value" },
-    { path = "rand::rng", reason = "core is pure: generate randomness in the shell and pass the value" },
-    { path = "rand::thread_rng", reason = "core is pure: generate randomness in the shell and pass the value" },
+    { path = "rand::random", allow-invalid = true, reason = "core is pure: generate randomness in the shell and pass the value" },
+    { path = "rand::rng", allow-invalid = true, reason = "core is pure: generate randomness in the shell and pass the value" },
+    { path = "rand::thread_rng", allow-invalid = true, reason = "core is pure: generate randomness in the shell and pass the value" },
     { path = "uuid::Uuid::new_v4", reason = "core is pure: generate identifiers in the shell and pass them" },
     { path = "uuid::Uuid::now_v7", reason = "core is pure: generate identifiers in the shell and pass them" },
     # Core: threads and tasks belong to the shell.

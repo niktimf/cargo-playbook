@@ -18,3 +18,4 @@ syn = { version = "3.0.10", features = ["full", "parsing", "printing"] }
 
 [dev-dependencies]
 assert2.workspace = true
+proptest.workspace = true
