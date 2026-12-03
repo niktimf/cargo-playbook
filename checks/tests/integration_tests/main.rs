@@ -1,6 +1,7 @@
 //! Tests of the crate through its public API: `check` and `describe`.
 
 mod item_order;
+mod item_order_properties;
 mod limit_properties;
 mod rules;
 mod size;
