@@ -14,6 +14,15 @@ struct SourceTree<'a> {
 }
 
 impl SourceTree<'_> {
+    /// The directory cargo writes build output to.
+    const BUILD_DIR: &str = "target";
+    /// How the name of a hidden directory starts.
+    const HIDDEN_PREFIX: char = '.';
+    /// The extension of a Rust source file.
+    const RUST_EXTENSION: &str = "rs";
+    /// The directory a crate keeps its sources in.
+    const SOURCE_DIR: &str = "src";
+
     /// The source files, as paths relative to the root, in path order.
     fn files(&self) -> walkdir::Result<Vec<PathBuf>> {
         let entries = WalkDir::new(self.root)
@@ -33,14 +42,14 @@ impl SourceTree<'_> {
     fn is_entered(entry: &DirEntry) -> bool {
         let name = entry.file_name().to_str();
         let skipped = entry.file_type().is_dir()
-            && name
-                .is_some_and(|name| name == "target" || name.starts_with('.'));
+            && name.is_some_and(|name| {
+                name == Self::BUILD_DIR || name.starts_with(Self::HIDDEN_PREFIX)
+            });
         entry.depth() == 0 || !skipped
     }
 
     /// The path of `entry` relative to the root, when it is a `.rs` file
-    /// with a `src` directory among its parents. A link to a file counts as
-    /// the file it points to.
+    /// with a `src` directory among its parents.
     #[expect(
         clippy::expect_used,
         reason = "WalkDir yields only paths under the root it starts from"
@@ -50,12 +59,25 @@ impl SourceTree<'_> {
             .path()
             .strip_prefix(self.root)
             .expect("the walk starts at the root");
-        let is_rust = !entry.file_type().is_dir()
-            && path.extension().is_some_and(|extension| extension == "rs");
-        let in_src = path.parent().is_some_and(|parent| {
-            parent.components().any(|part| part.as_os_str() == "src")
-        });
-        (is_rust && in_src).then(|| path.to_path_buf())
+        let is_source = Self::is_rust_file(entry) && Self::in_source_dir(path);
+        is_source.then(|| path.to_path_buf())
+    }
+
+    /// Whether `entry` is a file with the `.rs` extension. A link to a file
+    /// counts as the file it points to.
+    fn is_rust_file(entry: &DirEntry) -> bool {
+        let extension = entry.path().extension();
+        !entry.file_type().is_dir()
+            && extension
+                .is_some_and(|extension| extension == Self::RUST_EXTENSION)
+    }
+
+    /// Whether a `src` directory is among the parents of `path`, a path
+    /// relative to the root: a `src` above the root does not count.
+    fn in_source_dir(path: &Path) -> bool {
+        path.parent().is_some_and(|parent| {
+            parent.iter().any(|part| part == Self::SOURCE_DIR)
+        })
     }
 
     /// The text of the source file at `path`, relative to the root.
