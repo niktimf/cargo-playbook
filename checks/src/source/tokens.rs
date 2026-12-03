@@ -10,25 +10,33 @@ struct CodeTrees<'a> {
 }
 
 impl CodeTrees<'_> {
-    /// The number of trees in the doc attribute that `trees` starts with:
-    /// three for an inner `#![doc ..]`, two for an outer `#[doc ..]`.
-    fn doc_attribute_len(trees: &[TokenTree]) -> Option<usize> {
+    /// The character every attribute starts with.
+    const ATTRIBUTE_START: char = '#';
+    /// The character after `#` that makes an attribute inner: `#![..]`.
+    const INNER_ATTRIBUTE: char = '!';
+    /// The name of the attribute a doc comment turns into.
+    const DOC_ATTRIBUTE: &str = "doc";
+
+    /// The trees after the doc attribute that `trees` starts with: an inner
+    /// `#![doc ..]` or an outer `#[doc ..]`.
+    fn after_doc_attribute(trees: &[TokenTree]) -> Option<&[TokenTree]> {
         match trees {
             [
                 TokenTree::Punct(pound),
                 TokenTree::Punct(bang),
                 TokenTree::Group(group),
-                ..,
-            ] if pound.as_char() == '#'
-                && bang.as_char() == '!'
+                rest @ ..,
+            ] if pound.as_char() == Self::ATTRIBUTE_START
+                && bang.as_char() == Self::INNER_ATTRIBUTE
                 && Self::is_doc(group) =>
             {
-                Some(3)
+                Some(rest)
             }
-            [TokenTree::Punct(pound), TokenTree::Group(group), ..]
-                if pound.as_char() == '#' && Self::is_doc(group) =>
+            [TokenTree::Punct(pound), TokenTree::Group(group), rest @ ..]
+                if pound.as_char() == Self::ATTRIBUTE_START
+                    && Self::is_doc(group) =>
             {
-                Some(2)
+                Some(rest)
             }
             _ => None,
         }
@@ -36,9 +44,11 @@ impl CodeTrees<'_> {
 
     /// Whether `group` is the body of a doc attribute: `[doc ..]`.
     fn is_doc(group: &Group) -> bool {
-        let first = group.stream().into_iter().next();
-        group.delimiter() == Delimiter::Bracket
-            && matches!(first, Some(TokenTree::Ident(name)) if name == "doc")
+        let Some(TokenTree::Ident(name)) = group.stream().into_iter().next()
+        else {
+            return false;
+        };
+        group.delimiter() == Delimiter::Bracket && name == Self::DOC_ATTRIBUTE
     }
 }
 
@@ -46,8 +56,8 @@ impl<'a> Iterator for CodeTrees<'a> {
     type Item = &'a TokenTree;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while let Some(len) = Self::doc_attribute_len(self.rest) {
-            self.rest = self.rest.get(len..)?;
+        while let Some(rest) = Self::after_doc_attribute(self.rest) {
+            self.rest = rest;
         }
         let (tree, rest) = self.rest.split_first()?;
         self.rest = rest;

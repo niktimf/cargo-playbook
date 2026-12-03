@@ -15,6 +15,10 @@ pub(super) struct FileApi {
 }
 
 impl FileApi {
+    /// The path that `pub(self)` and `pub(in self)` restrict an item to: its
+    /// own module.
+    const OWN_MODULE: &str = "self";
+
     pub(super) const fn new(max_items: NonZeroUsize) -> Self {
         Self { max_items }
     }
@@ -56,7 +60,7 @@ impl FileApi {
             // `pub(self)` and `pub(in self)` keep the item in its module,
             // like no visibility at all.
             Visibility::Restricted(restricted) => {
-                !restricted.path.is_ident("self")
+                !restricted.path.is_ident(Self::OWN_MODULE)
             }
             Visibility::Inherited => false,
         }

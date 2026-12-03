@@ -54,6 +54,11 @@ pub(crate) struct SourceFile {
 }
 
 impl SourceFile {
+    /// The attribute that compiles an item only under a condition.
+    const CFG_ATTRIBUTE: &str = "cfg";
+    /// The condition under which `cargo test` compiles an item.
+    const TEST_OPTION: &str = "test";
+
     /// Parses `text`, or returns the syntax error.
     pub(crate) fn parse(text: &str) -> Result<Self, syn::Error> {
         let file = syn::parse_file(text)?;
@@ -98,11 +103,11 @@ impl SourceFile {
 
     /// Whether the attribute is exactly `#[cfg(test)]`.
     fn is_cfg_test(attribute: &Attribute) -> bool {
-        attribute.path().is_ident("cfg")
+        attribute.path().is_ident(Self::CFG_ATTRIBUTE)
             && attribute
                 .meta
                 .require_list()
-                .is_ok_and(|list| list.tokens.to_string() == "test")
+                .is_ok_and(|list| list.tokens.to_string() == Self::TEST_OPTION)
     }
 
     /// The top-level items above the test module.
