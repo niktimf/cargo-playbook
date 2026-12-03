@@ -86,13 +86,13 @@ impl<'a> FileCheck<'a> {
         }
     }
 
-    /// What `rule` gives for the file: its findings, or nothing when the
+    /// What `rule` gives for the file: its findings, or `NotRun` when the
     /// file has no syntax tree to read.
     fn verdict(&self, rule: &dyn FileRule) -> Verdict {
-        self.parsed
-            .as_ref()
-            .map(|file| rule.check(file))
-            .map_or_else(|_| Verdict::NotRun(rule.rule()), Verdict::Ran)
+        let Ok(file) = &self.parsed else {
+            return Verdict::NotRun(rule.rule());
+        };
+        Verdict::Ran(rule.check(file))
     }
 
     /// The report of the file: the `syntax` verdict, then the verdict of
