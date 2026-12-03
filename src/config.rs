@@ -65,6 +65,14 @@ struct Section {
     metadata: Option<Metadata>,
 }
 
+impl Section {
+    /// The settings of `[<section>.metadata.playbook]`, when the section
+    /// has that table.
+    fn playbook(self) -> Option<Settings> {
+        self.metadata?.playbook
+    }
+}
+
 /// The parts of a manifest the settings live in.
 #[derive(Debug, Default, Deserialize)]
 struct Manifest {
@@ -97,10 +105,14 @@ impl Manifest {
         Ok(manifest)
     }
 
+    /// The settings the manifest sets: `[workspace]` first, then
+    /// `[package]`.
     fn settings(self) -> Settings {
-        let playbook = |section: Option<Section>| section?.metadata?.playbook;
-        let package = playbook(self.package).unwrap_or_default();
-        playbook(self.workspace).unwrap_or_default().or(package)
+        let workspace = self.workspace.and_then(Section::playbook);
+        let package = self.package.and_then(Section::playbook);
+        workspace
+            .unwrap_or_default()
+            .or(package.unwrap_or_default())
     }
 }
 
