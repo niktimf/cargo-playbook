@@ -2,9 +2,58 @@
 //! left out: they reach the token stream as `#[doc = "..."]` attributes,
 //! and a name in a comment is not a use.
 
-use std::collections::HashSet;
+use proc_macro2::{Delimiter, Group, Spacing, TokenStream, TokenTree};
 
-use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
+/// The trees of a token stream in order, its doc attributes left out.
+struct CodeTrees<'a> {
+    rest: &'a [TokenTree],
+}
+
+impl CodeTrees<'_> {
+    /// The number of trees in the doc attribute that `trees` starts with:
+    /// three for an inner `#![doc ..]`, two for an outer `#[doc ..]`.
+    fn doc_attribute_len(trees: &[TokenTree]) -> Option<usize> {
+        match trees {
+            [
+                TokenTree::Punct(pound),
+                TokenTree::Punct(bang),
+                TokenTree::Group(group),
+                ..,
+            ] if pound.as_char() == '#'
+                && bang.as_char() == '!'
+                && Self::is_doc(group) =>
+            {
+                Some(3)
+            }
+            [TokenTree::Punct(pound), TokenTree::Group(group), ..]
+                if pound.as_char() == '#' && Self::is_doc(group) =>
+            {
+                Some(2)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `group` is the body of a doc attribute: `[doc ..]`.
+    fn is_doc(group: &Group) -> bool {
+        let first = group.stream().into_iter().next();
+        group.delimiter() == Delimiter::Bracket
+            && matches!(first, Some(TokenTree::Ident(name)) if name == "doc")
+    }
+}
+
+impl<'a> Iterator for CodeTrees<'a> {
+    type Item = &'a TokenTree;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while let Some(len) = Self::doc_attribute_len(self.rest) {
+            self.rest = self.rest.get(len..)?;
+        }
+        let (tree, rest) = self.rest.split_first()?;
+        self.rest = rest;
+        Some(tree)
+    }
+}
 
 /// One token and the lines it spans.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,51 +78,14 @@ impl Token {
     /// The tokens of `stream` in source order, doc comments left out.
     pub(crate) fn flatten(stream: TokenStream) -> Vec<Self> {
         let trees: Vec<TokenTree> = stream.into_iter().collect();
-        let doc: HashSet<usize> = (0..trees.len())
-            .filter_map(|at| {
-                Self::doc_attribute_len(&trees, at).map(|len| at..at + len)
-            })
-            .flatten()
-            .collect();
-        trees
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| !doc.contains(at))
-            .flat_map(|(_, tree)| {
-                let inner = match tree {
-                    TokenTree::Group(group) => Self::flatten(group.stream()),
-                    TokenTree::Ident(_)
-                    | TokenTree::Punct(_)
-                    | TokenTree::Literal(_) => Vec::new(),
-                };
-                Self::tree_tokens(tree, inner)
-            })
+        CodeTrees { rest: &trees }
+            .flat_map(Self::tree_tokens)
             .collect()
     }
 
-    /// Whether `trees[at..]` starts a doc attribute: `#` or `#!`, then a
-    /// bracket group that opens with `doc`.
-    fn doc_attribute_len(trees: &[TokenTree], at: usize) -> Option<usize> {
-        let TokenTree::Punct(pound) = trees.get(at)? else {
-            return None;
-        };
-        if pound.as_char() != '#' {
-            return None;
-        }
-        let bang = matches!(trees.get(at + 1), Some(TokenTree::Punct(p)) if p.as_char() == '!');
-        let group_at = if bang { at + 2 } else { at + 1 };
-        let TokenTree::Group(group) = trees.get(group_at)? else {
-            return None;
-        };
-        let first = group.stream().into_iter().next();
-        let is_doc = group.delimiter() == Delimiter::Bracket
-            && matches!(first, Some(TokenTree::Ident(ref name)) if name == "doc");
-        is_doc.then_some(group_at - at + 1)
-    }
-
-    /// The tokens of one tree; a group brings its delimiters around `inner`,
-    /// the tokens of its contents.
-    fn tree_tokens(tree: &TokenTree, inner: Vec<Self>) -> Vec<Self> {
+    /// The tokens of one tree; a group brings its delimiters around the
+    /// tokens of its contents.
+    fn tree_tokens(tree: &TokenTree) -> Vec<Self> {
         match tree {
             TokenTree::Ident(ident) => vec![Self::Ident {
                 name: ident.to_string(),
@@ -95,6 +107,7 @@ impl Token {
                 let close = Self::Delimiter {
                     line: group.span_close().start().line,
                 };
+                let inner = Self::flatten(group.stream());
                 [vec![open], inner, vec![close]].concat()
             }
         }
