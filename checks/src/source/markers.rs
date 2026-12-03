@@ -63,12 +63,13 @@ impl Markers {
         let lines = Token::flatten(stream)
             .into_iter()
             .filter_map(|token| match token {
-                Token::Other { first, last } if first < last => {
+                Token::Literal { first, last } if first < last => {
                     Some(first + 1..=last)
                 }
                 Token::Ident { .. }
                 | Token::Punct { .. }
-                | Token::Other { .. } => None,
+                | Token::Literal { .. }
+                | Token::Delimiter { .. } => None,
             })
             .collect();
         Ok(lines)

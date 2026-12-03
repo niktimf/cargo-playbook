@@ -11,11 +11,18 @@ use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 pub(crate) enum Token {
     /// An identifier or keyword.
     Ident { name: String, line: usize },
-    /// A punctuation character; `joint` when the next character belongs to
-    /// the same operator, like the first `:` of `::`.
-    Punct { ch: char, joint: bool, line: usize },
-    /// A literal or a delimiter, which spans `first` to `last`.
-    Other { first: usize, last: usize },
+    /// A punctuation character; `Joint` spacing when the next character
+    /// belongs to the same operator, like the first `:` of `::`.
+    Punct {
+        ch: char,
+        spacing: Spacing,
+        line: usize,
+    },
+    /// A literal, which spans `first` to `last`: a string can take several
+    /// lines.
+    Literal { first: usize, last: usize },
+    /// The opening or closing delimiter of a group.
+    Delimiter { line: usize },
 }
 
 impl Token {
@@ -74,25 +81,21 @@ impl Token {
             }],
             TokenTree::Punct(punct) => vec![Self::Punct {
                 ch: punct.as_char(),
-                joint: punct.spacing() == Spacing::Joint,
+                spacing: punct.spacing(),
                 line: punct.span().start().line,
             }],
-            TokenTree::Literal(literal) => vec![Self::Other {
+            TokenTree::Literal(literal) => vec![Self::Literal {
                 first: literal.span().start().line,
                 last: literal.span().end().line,
             }],
             TokenTree::Group(group) => {
-                let open = group.span_open().start().line;
-                let close = group.span_close().start().line;
-                let open_token = Self::Other {
-                    first: open,
-                    last: open,
+                let open = Self::Delimiter {
+                    line: group.span_open().start().line,
                 };
-                let close_token = Self::Other {
-                    first: close,
-                    last: close,
+                let close = Self::Delimiter {
+                    line: group.span_close().start().line,
                 };
-                [vec![open_token], inner, vec![close_token]].concat()
+                [vec![open], inner, vec![close]].concat()
             }
         }
     }
@@ -100,8 +103,10 @@ impl Token {
     /// The lines the token spans.
     pub(crate) const fn lines(&self) -> (usize, usize) {
         match *self {
-            Self::Ident { line, .. } | Self::Punct { line, .. } => (line, line),
-            Self::Other { first, last } => (first, last),
+            Self::Ident { line, .. }
+            | Self::Punct { line, .. }
+            | Self::Delimiter { line } => (line, line),
+            Self::Literal { first, last } => (first, last),
         }
     }
 
@@ -116,7 +121,7 @@ impl Token {
             *self,
             Self::Punct {
                 ch: ':',
-                joint: true,
+                spacing: Spacing::Joint,
                 ..
             }
         )
