@@ -11,7 +11,13 @@ fn a_file_that_does_not_parse_gets_one_syntax_finding() {
 
     let report = check_one(text, Limits::DEFAULT);
 
-    check!(let [Finding { rule: Rule::Syntax, line: 3, .. }] = report.findings.as_slice());
+    assert!(let [Finding {
+            rule: Rule::Syntax,
+            line,
+            ..
+        }] = report.findings.as_slice()
+    );
+    check!(line.get() == 3);
 }
 
 #[test]

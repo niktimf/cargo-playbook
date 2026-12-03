@@ -3,6 +3,7 @@
 //! `impl` stands against its type.
 
 use std::collections::HashMap;
+use std::num::NonZeroUsize;
 
 use syn::Item;
 use syn::spanned::Spanned;
@@ -103,7 +104,7 @@ impl<'a> Declaration<'a> {
 /// its tokens.
 struct Entry<'a> {
     kind: Kind,
-    line: usize,
+    line: NonZeroUsize,
     tokens: &'a [Token],
 }
 
@@ -118,7 +119,7 @@ impl<'a> Entry<'a> {
 
     /// The line of the keyword or name that opens the item, below its
     /// attributes and doc comments.
-    fn keyword_line(item: &Item) -> usize {
+    fn keyword_line(item: &Item) -> NonZeroUsize {
         let span = match item {
             Item::Struct(item) => item.ident.span(),
             Item::Enum(item) => item.ident.span(),
@@ -138,7 +139,7 @@ impl<'a> Entry<'a> {
             | Item::Verbatim(_)
             | _) => other.span(),
         };
-        span.start().line
+        Finding::line_at(span.start())
     }
 
     /// The line of the first use of `declaration` in the item.

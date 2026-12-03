@@ -2,6 +2,7 @@
 //! a script or an agent.
 
 use std::io::{self, Write};
+use std::num::NonZeroUsize;
 
 use cargo_playbook_checks::{Description, FileReport, Report, describe};
 use serde::Serialize;
@@ -12,7 +13,7 @@ use crate::cli::Format;
 #[derive(Debug, Serialize)]
 struct JsonFinding<'a> {
     file: String,
-    line: usize,
+    line: NonZeroUsize,
     rule: &'static str,
     message: &'a str,
 }

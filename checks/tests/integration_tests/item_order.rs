@@ -1,3 +1,5 @@
+use std::num::NonZeroUsize;
+
 use assert2::{assert, check};
 use cargo_playbook_checks::{Finding, Limits, Rule};
 
@@ -18,7 +20,7 @@ fn a_type_declared_below_its_first_use_is_reported() {
     assert!(
         findings
             == [Finding {
-                line: 9,
+                line: NonZeroUsize::new(9).unwrap(),
                 rule: Rule::ItemOrder,
                 message: "TotalError is declared below its first use at line 4"
                     .to_owned(),
@@ -35,7 +37,7 @@ fn an_impl_apart_from_its_type_is_reported() {
     assert!(
         findings
             == [Finding {
-                line: 5,
+                line: NonZeroUsize::new(5).unwrap(),
                 rule: Rule::ItemOrder,
                 message: "impl Invoice is not right after its type (line 1): \
                           line 3 stands between"
@@ -73,7 +75,13 @@ fn a_helper_below_its_caller_is_reported() {
 
     let findings = order_findings(text);
 
-    check!(let [Finding { line: 5, rule: Rule::ItemOrder, .. }] = findings.as_slice());
+    assert!(let [Finding {
+            line,
+            rule: Rule::ItemOrder,
+            ..
+        }] = findings.as_slice()
+    );
+    check!(line.get() == 5);
 }
 
 #[test]
@@ -176,7 +184,13 @@ fn a_finding_points_at_the_name_below_doc_comments_and_attributes() {
 
     let findings = order_findings(text);
 
-    check!(let [Finding { line: 7, rule: Rule::ItemOrder, .. }] = findings.as_slice());
+    assert!(let [Finding {
+            line,
+            rule: Rule::ItemOrder,
+            ..
+        }] = findings.as_slice()
+    );
+    check!(line.get() == 7);
 }
 
 #[test]
@@ -218,5 +232,11 @@ fn a_macro_call_above_the_type_it_uses_is_reported() {
 
     let findings = order_findings(text);
 
-    check!(let [Finding { line: 11, rule: Rule::ItemOrder, .. }] = findings.as_slice());
+    assert!(let [Finding {
+            line,
+            rule: Rule::ItemOrder,
+            ..
+        }] = findings.as_slice()
+    );
+    check!(line.get() == 11);
 }

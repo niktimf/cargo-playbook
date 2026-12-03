@@ -28,7 +28,7 @@ fn a_file_over_the_line_limit_is_reported() {
     assert!(
         findings
             == [Finding {
-                line: 1,
+                line: NonZeroUsize::MIN,
                 rule: Rule::FileSize,
                 message: "251 code lines, the limit is 250".to_owned(),
             }]
@@ -98,7 +98,7 @@ fn six_visible_items_break_the_api_limit() {
     assert!(
         findings
             == [Finding {
-                line: 1,
+                line: NonZeroUsize::MIN,
                 rule: Rule::FileApi,
                 message: "6 visible items, the limit is 5".to_owned(),
             }]
@@ -180,7 +180,7 @@ fn every_kind_of_visible_item_counts() {
     assert!(
         findings
             == [Finding {
-                line: 1,
+                line: NonZeroUsize::MIN,
                 rule: Rule::FileApi,
                 message: "8 visible items, the limit is 7".to_owned(),
             }]

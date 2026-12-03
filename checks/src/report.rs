@@ -1,6 +1,9 @@
 //! What a check reports: the findings and the unchecked rules of each file.
 
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
+
+use proc_macro2::LineColumn;
 
 use crate::rule::Rule;
 
@@ -8,7 +11,7 @@ use crate::rule::Rule;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
     /// The line the finding points at, counted from 1.
-    pub line: usize,
+    pub line: NonZeroUsize,
     /// The rule the file breaks.
     pub rule: Rule,
     /// What is wrong, for a person.
@@ -17,12 +20,13 @@ pub struct Finding {
 
 impl Finding {
     /// The line a finding about the whole file points at: the first one.
-    const WHOLE_FILE_LINE: usize = 1;
+    const WHOLE_FILE_LINE: NonZeroUsize = NonZeroUsize::MIN;
 
     /// A finding about the whole file, such as its size.
     pub(crate) const fn whole_file(rule: Rule, message: String) -> Self {
+        let line = Self::WHOLE_FILE_LINE;
         Self {
-            line: Self::WHOLE_FILE_LINE,
+            line,
             rule,
             message,
         }
@@ -30,13 +34,21 @@ impl Finding {
 
     /// The finding for a file that does not parse.
     pub(crate) fn syntax(error: &syn::Error) -> Self {
-        let line = error.span().start().line;
+        let line = Self::line_at(error.span().start());
+        let rule = Rule::Syntax;
         let message = error.to_string();
         Self {
             line,
-            rule: Rule::Syntax,
+            rule,
             message,
         }
+    }
+
+    /// The line of a finding at `position`. proc-macro2 counts lines from 1;
+    /// a position without a line points at the first line, as a finding
+    /// about the whole file does.
+    pub(crate) fn line_at(position: LineColumn) -> NonZeroUsize {
+        NonZeroUsize::new(position.line).unwrap_or(Self::WHOLE_FILE_LINE)
     }
 }
 
