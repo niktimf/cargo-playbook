@@ -16,6 +16,18 @@ pub struct Finding {
 }
 
 impl Finding {
+    /// The line a finding about the whole file points at: the first one.
+    const WHOLE_FILE_LINE: usize = 1;
+
+    /// A finding about the whole file, such as its size.
+    pub(crate) const fn whole_file(rule: Rule, message: String) -> Self {
+        Self {
+            line: Self::WHOLE_FILE_LINE,
+            rule,
+            message,
+        }
+    }
+
     /// The finding for a file that does not parse.
     pub(crate) fn syntax(error: &syn::Error) -> Self {
         let line = error.span().start().line;

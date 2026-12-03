@@ -77,17 +77,10 @@ impl FileRule for FileApi {
             .filter(|visibility| Self::is_visible_outside(visibility))
             .count();
         let limit = self.max_items;
-        (count > limit.get())
-            .then(|| {
-                let message =
-                    format!("{count} visible items, the limit is {limit}");
-                Finding {
-                    line: 1,
-                    rule: self.rule(),
-                    message,
-                }
-            })
-            .into_iter()
-            .collect()
+        if count <= limit.get() {
+            return Vec::new();
+        }
+        let message = format!("{count} visible items, the limit is {limit}");
+        vec![Finding::whole_file(self.rule(), message)]
     }
 }

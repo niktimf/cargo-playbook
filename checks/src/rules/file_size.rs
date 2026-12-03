@@ -40,17 +40,10 @@ impl FileRule for FileSize {
             .collect();
         let count = lines.len();
         let limit = self.max_lines;
-        (count > limit.get())
-            .then(|| {
-                let message =
-                    format!("{count} code lines, the limit is {limit}");
-                Finding {
-                    line: 1,
-                    rule: self.rule(),
-                    message,
-                }
-            })
-            .into_iter()
-            .collect()
+        if count <= limit.get() {
+            return Vec::new();
+        }
+        let message = format!("{count} code lines, the limit is {limit}");
+        vec![Finding::whole_file(self.rule(), message)]
     }
 }
