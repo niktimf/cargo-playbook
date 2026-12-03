@@ -75,3 +75,21 @@ pub struct Report {
     /// The report of each file.
     pub files: Vec<FileReport>,
 }
+
+impl Report {
+    /// Whether no file breaks a rule. A rule that could not run is not a
+    /// finding.
+    pub fn is_clean(&self) -> bool {
+        self.files.iter().all(|file| file.findings.is_empty())
+    }
+
+    /// The number of findings in every file.
+    pub fn finding_count(&self) -> usize {
+        self.files.iter().map(|file| file.findings.len()).sum()
+    }
+
+    /// The number of rules that could not run, over every file.
+    pub fn unchecked_count(&self) -> usize {
+        self.files.iter().map(|file| file.unchecked.len()).sum()
+    }
+}

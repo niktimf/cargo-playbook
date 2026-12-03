@@ -62,20 +62,11 @@ fn text_lines(file: &FileReport) -> impl Iterator<Item = String> + '_ {
 
 fn write_text(out: &mut impl Write, report: &Report) -> io::Result<()> {
     let lines = report.files.iter().flat_map(text_lines);
-    let findings = report
-        .files
-        .iter()
-        .map(|file| file.findings.len())
-        .sum::<usize>();
-    let unchecked = report
-        .files
-        .iter()
-        .map(|file| file.unchecked.len())
-        .sum::<usize>();
     let summary = format!(
-        "cargo playbook: {} files checked, findings: {findings}, \
-         unchecked rules: {unchecked}",
-        report.files.len()
+        "cargo playbook: {} files checked, findings: {}, unchecked rules: {}",
+        report.files.len(),
+        report.finding_count(),
+        report.unchecked_count()
     );
     lines
         .chain([summary])

@@ -1,11 +1,10 @@
 //! One run: arguments, limits, files, checks, report and exit code.
 
-use std::fs;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use anyhow::{Context, Result};
-use cargo_playbook_checks::{SourceText, check};
+use anyhow::Result;
+use cargo_playbook_checks::check;
 use clap::Parser;
 
 use crate::cli::{Args, Cargo};
@@ -27,21 +26,12 @@ fn execute(args: &Args) -> Result<Outcome> {
         return Ok(Outcome::Clean);
     }
     let limits = config::limits(&args.root, args.settings)?;
-    let files = sources::source_files(&args.root)?
-        .into_iter()
-        .map(|path| {
-            let full = args.root.join(&path);
-            let text = fs::read_to_string(&full)
-                .with_context(|| format!("reading {}", full.display()))?;
-            Ok(SourceText { path, text })
-        })
-        .collect::<Result<Vec<_>>>()?;
+    let files = sources::read(&args.root)?;
     let report = check(&files, limits);
     report::write(&mut stdout, args.format, &report)?;
     // Unchecked rules do not fail the run: the file carries the `syntax`
     // marker, or it already has a `syntax` finding.
-    let clean = report.files.iter().all(|file| file.findings.is_empty());
-    Ok(if clean {
+    Ok(if report.is_clean() {
         Outcome::Clean
     } else {
         Outcome::Findings

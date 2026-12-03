@@ -1,9 +1,11 @@
-//! The Rust source files of a workspace: every `.rs` file under a `src`
-//! directory, with `target` and hidden directories left out.
+//! The Rust source files of a workspace and their text: every `.rs` file
+//! under a `src` directory, with `target` and hidden directories left out.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use cargo_playbook_checks::SourceText;
 use walkdir::{DirEntry, WalkDir};
 
 /// A directory tree and which files in it are Rust sources.
@@ -53,11 +55,22 @@ impl SourceTree<'_> {
         });
         (is_rust && in_src).then(|| path.to_path_buf())
     }
+
+    /// The text of the source file at `path`, relative to the root.
+    fn read(&self, path: PathBuf) -> Result<SourceText> {
+        let full = self.root.join(&path);
+        let text = fs::read_to_string(&full)
+            .with_context(|| format!("reading {}", full.display()))?;
+        Ok(SourceText { path, text })
+    }
 }
 
-/// The source files under `root`, as paths relative to it, in path order.
-pub(crate) fn source_files(root: &Path) -> Result<Vec<PathBuf>> {
-    SourceTree { root }
+/// The source files under `root` with their text, as paths relative to it,
+/// in path order.
+pub(crate) fn read(root: &Path) -> Result<Vec<SourceText>> {
+    let tree = SourceTree { root };
+    let paths = tree
         .files()
-        .with_context(|| format!("listing files under {}", root.display()))
+        .with_context(|| format!("listing files under {}", root.display()))?;
+    paths.into_iter().map(|path| tree.read(path)).collect()
 }
