@@ -30,15 +30,14 @@ pub(super) enum Kind {
 impl Kind {
     /// What `item` is and the name it declares.
     pub(super) fn of(item: &Item) -> Self {
-        let named = |ident: &syn::Ident| ident.to_string();
         match item {
-            Item::Struct(item) => Self::Type(named(&item.ident)),
-            Item::Enum(item) => Self::Type(named(&item.ident)),
-            Item::Union(item) => Self::Type(named(&item.ident)),
-            Item::Trait(item) => Self::Type(named(&item.ident)),
-            Item::TraitAlias(item) => Self::Type(named(&item.ident)),
-            Item::Type(item) => Self::Type(named(&item.ident)),
-            Item::Fn(item) => Self::Fn(named(&item.sig.ident)),
+            Item::Struct(item) => Self::Type(item.ident.to_string()),
+            Item::Enum(item) => Self::Type(item.ident.to_string()),
+            Item::Union(item) => Self::Type(item.ident.to_string()),
+            Item::Trait(item) => Self::Type(item.ident.to_string()),
+            Item::TraitAlias(item) => Self::Type(item.ident.to_string()),
+            Item::Type(item) => Self::Type(item.ident.to_string()),
+            Item::Fn(item) => Self::Fn(item.sig.ident.to_string()),
             Item::Impl(item) => {
                 let of = Self::type_name(&item.self_ty);
                 match item.trait_ {
