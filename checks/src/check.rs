@@ -124,5 +124,5 @@ pub fn check(files: &[SourceText], limits: Limits) -> Report {
         .iter()
         .map(|source| FileCheck::new(source).report(&file_rules))
         .collect();
-    Report { files }
+    Report::new(files)
 }

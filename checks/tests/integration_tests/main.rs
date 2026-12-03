@@ -22,8 +22,8 @@ fn check_one(text: &str, limits: Limits) -> FileReport {
     };
     let report = check(&[source], limits);
     report
-        .files
-        .into_iter()
-        .next()
+        .files()
+        .first()
+        .cloned()
         .expect("check reports every file it gets")
 }

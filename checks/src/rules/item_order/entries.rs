@@ -254,11 +254,7 @@ impl<'a> Entries<'a> {
         let message = format!(
             "{name} is declared below its first use at line {first_use}"
         );
-        Some(Finding {
-            line: entry.line,
-            rule: Rule::ItemOrder,
-            message,
-        })
+        Some(Finding::new(entry.line, Rule::ItemOrder, message))
     }
 
     /// The finding when the inherent `impl` at `at` does not follow its
@@ -283,11 +279,7 @@ impl<'a> Entries<'a> {
              between",
             ty.line, between.line
         );
-        Some(Finding {
-            line: entry.line,
-            rule: Rule::ItemOrder,
-            message,
-        })
+        Some(Finding::new(entry.line, Rule::ItemOrder, message))
     }
 
     /// The `item-order` findings of the items.

@@ -1,12 +1,10 @@
-use std::num::NonZeroUsize;
-
 use assert2::{assert, check};
 use cargo_playbook_checks::{Finding, Limits, Rule};
 
 use crate::check_one;
 
 fn order_findings(text: &str) -> Vec<Finding> {
-    check_one(text, Limits::DEFAULT).findings
+    check_one(text, Limits::DEFAULT).findings().to_vec()
 }
 
 #[test]
@@ -17,14 +15,12 @@ fn a_type_declared_below_its_first_use_is_reported() {
 
     let findings = order_findings(text);
 
-    assert!(
-        findings
-            == [Finding {
-                line: NonZeroUsize::new(9).unwrap(),
-                rule: Rule::ItemOrder,
-                message: "TotalError is declared below its first use at line 4"
-                    .to_owned(),
-            }]
+    assert!(let [finding] = findings.as_slice());
+    check!(finding.line().get() == 9);
+    check!(finding.rule() == Rule::ItemOrder);
+    check!(
+        finding.message()
+            == "TotalError is declared below its first use at line 4"
     );
 }
 
@@ -34,15 +30,13 @@ fn an_impl_apart_from_its_type_is_reported() {
 
     let findings = order_findings(text);
 
-    assert!(
-        findings
-            == [Finding {
-                line: NonZeroUsize::new(5).unwrap(),
-                rule: Rule::ItemOrder,
-                message: "impl Invoice is not right after its type (line 1): \
-                          line 3 stands between"
-                    .to_owned(),
-            }]
+    assert!(let [finding] = findings.as_slice());
+    check!(finding.line().get() == 5);
+    check!(finding.rule() == Rule::ItemOrder);
+    check!(
+        finding.message()
+            == "impl Invoice is not right after its type (line 1): line 3 \
+                stands between"
     );
 }
 
@@ -75,13 +69,9 @@ fn a_helper_below_its_caller_is_reported() {
 
     let findings = order_findings(text);
 
-    assert!(let [Finding {
-            line,
-            rule: Rule::ItemOrder,
-            ..
-        }] = findings.as_slice()
-    );
-    check!(line.get() == 5);
+    assert!(let [finding] = findings.as_slice());
+    check!(finding.rule() == Rule::ItemOrder);
+    check!(finding.line().get() == 5);
 }
 
 #[test]
@@ -184,13 +174,9 @@ fn a_finding_points_at_the_name_below_doc_comments_and_attributes() {
 
     let findings = order_findings(text);
 
-    assert!(let [Finding {
-            line,
-            rule: Rule::ItemOrder,
-            ..
-        }] = findings.as_slice()
-    );
-    check!(line.get() == 7);
+    assert!(let [finding] = findings.as_slice());
+    check!(finding.rule() == Rule::ItemOrder);
+    check!(finding.line().get() == 7);
 }
 
 #[test]
@@ -232,11 +218,7 @@ fn a_macro_call_above_the_type_it_uses_is_reported() {
 
     let findings = order_findings(text);
 
-    assert!(let [Finding {
-            line,
-            rule: Rule::ItemOrder,
-            ..
-        }] = findings.as_slice()
-    );
-    check!(line.get() == 11);
+    assert!(let [finding] = findings.as_slice());
+    check!(finding.rule() == Rule::ItemOrder);
+    check!(finding.line().get() == 11);
 }

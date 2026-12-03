@@ -12,10 +12,19 @@ use crate::rule::{FileRule, Rule};
 /// A rule and what it asks for, as `--rules` lists it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Description {
-    /// The rule.
-    pub rule: Rule,
+    rule: Rule,
+    summary: &'static str,
+}
+
+impl Description {
+    pub const fn rule(self) -> Rule {
+        self.rule
+    }
+
     /// What the rule asks for, in one line.
-    pub summary: &'static str,
+    pub const fn summary(self) -> &'static str {
+        self.summary
+    }
 }
 
 /// The rules that read one parsed file, with `limits`, in the order the

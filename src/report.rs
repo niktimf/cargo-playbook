@@ -5,9 +5,7 @@ use std::fmt;
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
 
-use cargo_playbook_checks::{
-    Description, FileReport, Finding, Report, describe,
-};
+use cargo_playbook_checks::{FileReport, Finding, Report, describe};
 use serde::Serialize;
 
 use crate::cli::Format;
@@ -24,19 +22,19 @@ struct JsonFinding<'a> {
 impl<'a> JsonFinding<'a> {
     /// `finding` of the file at `path`.
     fn new(path: String, finding: &'a Finding) -> Self {
-        let rule = finding.rule.into();
+        let rule = finding.rule().into();
         Self {
             file: path,
-            line: finding.line,
+            line: finding.line(),
             rule,
-            message: &finding.message,
+            message: finding.message(),
         }
     }
 
     /// The findings of `file`.
     fn of_file(file: &'a FileReport) -> impl Iterator<Item = Self> {
-        let path = file.path.display().to_string();
-        file.findings
+        let path = file.path().display().to_string();
+        file.findings()
             .iter()
             .map(move |finding| Self::new(path.clone(), finding))
     }
@@ -53,11 +51,11 @@ impl JsonUnchecked {
     /// The rules that could not run on `file`; none for a file where every
     /// rule ran.
     fn of_file(file: &FileReport) -> Option<Self> {
-        if file.unchecked.is_empty() {
+        if file.unchecked().is_empty() {
             return None;
         }
-        let path = file.path.display().to_string();
-        let rules = file.unchecked.iter().map(|&rule| rule.into()).collect();
+        let path = file.path().display().to_string();
+        let rules = file.unchecked().iter().map(|&rule| rule.into()).collect();
         Some(Self { file: path, rules })
     }
 }
@@ -72,11 +70,14 @@ struct JsonReport<'a> {
 
 impl<'a> From<&'a Report> for JsonReport<'a> {
     fn from(report: &'a Report) -> Self {
-        let files = report.files.len();
-        let findings =
-            report.files.iter().flat_map(JsonFinding::of_file).collect();
+        let files = report.files().len();
+        let findings = report
+            .files()
+            .iter()
+            .flat_map(JsonFinding::of_file)
+            .collect();
         let unchecked = report
-            .files
+            .files()
             .iter()
             .filter_map(JsonUnchecked::of_file)
             .collect();
@@ -98,20 +99,18 @@ impl TextReport<'_> {
         f: &mut fmt::Formatter<'_>,
         file: &FileReport,
     ) -> fmt::Result {
-        let path = file.path.display();
-        file.findings.iter().try_for_each(|finding| {
-            let Finding {
-                line,
-                rule,
-                message,
-            } = finding;
+        let path = file.path().display();
+        file.findings().iter().try_for_each(|finding| {
+            let line = finding.line();
+            let message = finding.message();
+            let rule = finding.rule();
             writeln!(f, "{path}:{line}: {message} [{rule}]")
         })?;
-        if file.unchecked.is_empty() {
+        if file.unchecked().is_empty() {
             return Ok(());
         }
         let rules = file
-            .unchecked
+            .unchecked()
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>()
@@ -124,10 +123,10 @@ impl fmt::Display for TextReport<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self(report) = self;
         report
-            .files
+            .files()
             .iter()
             .try_for_each(|file| Self::write_file(f, file))?;
-        let files = report.files.len();
+        let files = report.files().len();
         let findings = report.finding_count();
         let unchecked = report.unchecked_count();
         writeln!(
@@ -156,10 +155,10 @@ pub(crate) fn write(
 
 /// Writes every rule with what it asks for and its marker.
 pub(crate) fn write_rules(out: &mut impl Write) -> io::Result<()> {
-    describe()
-        .into_iter()
-        .try_for_each(|Description { rule, summary }| {
-            writeln!(out, "{rule}\n    {summary}")?;
-            writeln!(out, "    exempt a file: {}<reason>", rule.marker())
-        })
+    describe().into_iter().try_for_each(|description| {
+        let rule = description.rule();
+        let summary = description.summary();
+        writeln!(out, "{rule}\n    {summary}")?;
+        writeln!(out, "    exempt a file: {}<reason>", rule.marker())
+    })
 }

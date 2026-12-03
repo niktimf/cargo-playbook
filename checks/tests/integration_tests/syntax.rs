@@ -1,5 +1,5 @@
 use assert2::{assert, check};
-use cargo_playbook_checks::{Finding, Limits, Rule};
+use cargo_playbook_checks::{Limits, Rule};
 
 use crate::check_one;
 
@@ -11,13 +11,9 @@ fn a_file_that_does_not_parse_gets_one_syntax_finding() {
 
     let report = check_one(text, Limits::DEFAULT);
 
-    assert!(let [Finding {
-            rule: Rule::Syntax,
-            line,
-            ..
-        }] = report.findings.as_slice()
-    );
-    check!(line.get() == 3);
+    assert!(let [finding] = report.findings());
+    check!(finding.rule() == Rule::Syntax);
+    check!(finding.line().get() == 3);
 }
 
 #[test]
@@ -28,9 +24,9 @@ fn the_syntax_marker_leaves_the_other_rules_unchecked() {
 
     let report = check_one(&text, Limits::DEFAULT);
 
-    check!(report.findings.is_empty());
+    check!(report.findings().is_empty());
     check!(
-        report.unchecked == [Rule::FileSize, Rule::FileApi, Rule::ItemOrder]
+        report.unchecked() == [Rule::FileSize, Rule::FileApi, Rule::ItemOrder]
     );
 }
 
@@ -43,7 +39,7 @@ fn a_rule_marker_takes_the_rule_off_the_unchecked_list() {
 
     let report = check_one(&text, Limits::DEFAULT);
 
-    assert!(report.unchecked == [Rule::FileApi, Rule::ItemOrder]);
+    assert!(report.unchecked() == [Rule::FileApi, Rule::ItemOrder]);
 }
 
 #[test]
@@ -53,7 +49,7 @@ fn the_other_rules_of_a_file_that_does_not_parse_are_unchecked() {
     let report = check_one(text, Limits::DEFAULT);
 
     assert!(
-        report.unchecked == [Rule::FileSize, Rule::FileApi, Rule::ItemOrder]
+        report.unchecked() == [Rule::FileSize, Rule::FileApi, Rule::ItemOrder]
     );
 }
 
@@ -63,9 +59,9 @@ fn the_syntax_marker_works_in_a_file_that_does_not_split_into_tokens() {
 
     let report = check_one(text, Limits::DEFAULT);
 
-    check!(report.findings.is_empty());
+    check!(report.findings().is_empty());
     check!(
-        report.unchecked == [Rule::FileSize, Rule::FileApi, Rule::ItemOrder]
+        report.unchecked() == [Rule::FileSize, Rule::FileApi, Rule::ItemOrder]
     );
 }
 
@@ -75,5 +71,5 @@ fn a_comment_that_starts_with_a_rule_name_is_not_a_marker() {
 
     let report = check_one(&text, Limits::DEFAULT);
 
-    check!(let [Finding { rule: Rule::Syntax, .. }] = report.findings.as_slice());
+    check!(let [finding] = report.findings() && finding.rule() == Rule::Syntax);
 }

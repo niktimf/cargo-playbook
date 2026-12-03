@@ -1,7 +1,7 @@
 //! What a check reports: the findings and the unchecked rules of each file.
 
 use std::num::NonZeroUsize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use proc_macro2::LineColumn;
 
@@ -10,21 +10,21 @@ use crate::rule::Rule;
 /// One place where a file breaks a rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
-    /// The line the finding points at, counted from 1.
-    pub line: NonZeroUsize,
-    /// The rule the file breaks.
-    pub rule: Rule,
-    /// What is wrong, for a person.
-    pub message: String,
+    line: NonZeroUsize,
+    rule: Rule,
+    message: String,
 }
 
 impl Finding {
     /// The line a finding about the whole file points at: the first one.
     const WHOLE_FILE_LINE: NonZeroUsize = NonZeroUsize::MIN;
 
-    /// A finding about the whole file, such as its size.
-    pub(crate) const fn whole_file(rule: Rule, message: String) -> Self {
-        let line = Self::WHOLE_FILE_LINE;
+    /// A finding of `rule` at `line`.
+    pub(crate) const fn new(
+        line: NonZeroUsize,
+        rule: Rule,
+        message: String,
+    ) -> Self {
         Self {
             line,
             rule,
@@ -32,16 +32,16 @@ impl Finding {
         }
     }
 
+    /// A finding about the whole file, such as its size.
+    pub(crate) const fn whole_file(rule: Rule, message: String) -> Self {
+        Self::new(Self::WHOLE_FILE_LINE, rule, message)
+    }
+
     /// The finding for a file that does not parse.
     pub(crate) fn syntax(error: &syn::Error) -> Self {
         let line = Self::line_at(error.span().start());
-        let rule = Rule::Syntax;
         let message = error.to_string();
-        Self {
-            line,
-            rule,
-            message,
-        }
+        Self::new(line, Rule::Syntax, message)
     }
 
     /// The line of a finding at `position`. proc-macro2 counts lines from 1;
@@ -49,6 +49,21 @@ impl Finding {
     /// about the whole file does.
     pub(crate) fn line_at(position: LineColumn) -> NonZeroUsize {
         NonZeroUsize::new(position.line).unwrap_or(Self::WHOLE_FILE_LINE)
+    }
+
+    /// The line the finding points at, counted from 1.
+    pub const fn line(&self) -> NonZeroUsize {
+        self.line
+    }
+
+    /// The rule the file breaks.
+    pub const fn rule(&self) -> Rule {
+        self.rule
+    }
+
+    /// What is wrong, for a person.
+    pub fn message(&self) -> &str {
+        &self.message
     }
 }
 
@@ -64,13 +79,9 @@ pub(crate) enum Verdict {
 /// What the check of one file found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileReport {
-    /// The path of the file, as the check got it.
-    pub path: PathBuf,
-    /// The places where the file breaks a rule.
-    pub findings: Vec<Finding>,
-    /// The rules that could not run because the file does not parse. A
-    /// rule the file exempts with its marker is not listed.
-    pub unchecked: Vec<Rule>,
+    path: PathBuf,
+    findings: Vec<Finding>,
+    unchecked: Vec<Rule>,
 }
 
 impl FileReport {
@@ -91,16 +102,41 @@ impl FileReport {
         }
         self
     }
+
+    /// The path of the file, as the check got it.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The places where the file breaks a rule, in the order of the rules.
+    pub fn findings(&self) -> &[Finding] {
+        &self.findings
+    }
+
+    /// The rules that could not run because the file does not parse. A
+    /// rule the file exempts with its marker is not listed.
+    pub fn unchecked(&self) -> &[Rule] {
+        &self.unchecked
+    }
 }
 
 /// What the check of every file found, in the order of the files it got.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
-    /// The report of each file.
-    pub files: Vec<FileReport>,
+    files: Vec<FileReport>,
 }
 
 impl Report {
+    /// The report of the checked files, in the order the check got them.
+    pub(crate) const fn new(files: Vec<FileReport>) -> Self {
+        Self { files }
+    }
+
+    /// The report of each file.
+    pub fn files(&self) -> &[FileReport] {
+        &self.files
+    }
+
     /// Whether no file breaks a rule. A rule that could not run is not a
     /// finding.
     pub fn is_clean(&self) -> bool {

@@ -6,7 +6,7 @@ use strum::IntoEnumIterator;
 fn the_rule_list_names_every_rule_once_in_order() {
     let listed: Vec<Rule> = describe()
         .iter()
-        .map(|description| description.rule)
+        .map(|description| description.rule())
         .collect();
 
     let rules: Vec<Rule> = Rule::iter().collect();
