@@ -26,16 +26,22 @@ impl Mention<'_> {
         matches!(self.before, [.., dot] if dot.is_punct('.'))
     }
 
-    /// `name:`: a field of a struct literal or pattern.
+    /// `name:`: a field of a struct literal or pattern. A path that goes
+    /// on after the name, as in `helper::<u8>()`, starts with `::` and is
+    /// not one.
     const fn precedes_colon(&self) -> bool {
-        matches!(self.after, [colon, ..] if colon.is_punct(':'))
+        match self.after {
+            [first, second, ..] if first.is_path_separator(second) => false,
+            [colon, ..] => colon.is_punct(':'),
+            [] => false,
+        }
     }
 
     /// `Other::Name`: a variant or an associated item of another path.
     const fn follows_path(&self) -> bool {
         matches!(
             self.before,
-            [.., joint, colon] if joint.is_joint_colon() && colon.is_punct(':')
+            [.., first, second] if first.is_path_separator(second)
         )
     }
 }

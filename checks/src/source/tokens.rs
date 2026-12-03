@@ -158,15 +158,18 @@ impl Token {
         matches!(*self, Self::Punct { ch: found, .. } if found == ch)
     }
 
-    /// Whether the token is the first `:` of a `::`.
-    pub(crate) const fn is_joint_colon(&self) -> bool {
-        matches!(
+    /// Whether the token and `next` make the `::` of a path: a `:` that
+    /// the next `:` joins. In `name:&str` the `:` is joint as well, so
+    /// `next` decides.
+    pub(crate) const fn is_path_separator(&self, next: &Self) -> bool {
+        let joint = matches!(
             *self,
             Self::Punct {
                 ch: ':',
                 spacing: Spacing::Joint,
                 ..
             }
-        )
+        );
+        joint && next.is_punct(':')
     }
 }

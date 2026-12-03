@@ -75,6 +75,20 @@ fn a_helper_below_its_caller_is_reported() {
 }
 
 #[test]
+fn a_call_with_a_turbofish_is_a_use() {
+    let text = "fn caller() {\n    helper::<u8>();\n}\n\nfn helper<T>() {}\n";
+
+    let findings = order_findings(text);
+
+    assert!(let [finding] = findings.as_slice());
+    check!(finding.rule() == Rule::ItemOrder);
+    check!(finding.line().get() == 5);
+    check!(
+        finding.message() == "helper is declared below its first use at line 2"
+    );
+}
+
+#[test]
 fn a_helper_used_by_an_impl_may_stand_below_it() {
     let text = "struct Sum;\nimpl Sum {\n    fn total() -> u8 {\n        \
                 helper()\n    }\n}\nfn helper() -> u8 {\n    1\n}\n";

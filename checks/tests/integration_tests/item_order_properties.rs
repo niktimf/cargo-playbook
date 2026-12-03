@@ -104,9 +104,10 @@ impl Line {
 enum Mention {
     /// `let _: T;`: a use of a type.
     TypeUse,
-    /// `f();`: a use of a function when a function calls it; a call from
-    /// an `impl` is not one.
-    Call,
+    /// A call of a function as the text writes it, `NAME` standing for the
+    /// name: a use when a function calls it; a call from an `impl` is not
+    /// one.
+    Call(&'static str),
     /// `x.f();`: a method call.
     MethodCall,
     /// `x.f`: a field.
@@ -122,9 +123,12 @@ enum Mention {
 }
 
 impl Mention {
+    /// What stands for the name of the function in a call.
+    const NAME: &str = "NAME";
     const ALL: &[Self] = &[
         Self::TypeUse,
-        Self::Call,
+        Self::Call("NAME();"),
+        Self::Call("NAME::<u8>();"),
         Self::MethodCall,
         Self::FieldRead,
         Self::FieldLiteral,
@@ -171,11 +175,15 @@ impl BodyLine {
             (Mention::TypeUse, Owner::Function(_)) => {
                 (format!("let _: {ty};"), Some(ty))
             }
-            (Mention::Call, Owner::Impl(_)) => (format!("{function}();"), None),
-            (Mention::Call, Owner::Function(0)) => ("late();".to_owned(), None),
-            (Mention::Call, Owner::Function(at)) => {
+            (Mention::Call(call), Owner::Impl(_)) => {
+                (call.replace(Mention::NAME, &function), None)
+            }
+            (Mention::Call(_), Owner::Function(0)) => {
+                ("late();".to_owned(), None)
+            }
+            (Mention::Call(call), Owner::Function(at)) => {
                 let used = format!("f{}", index.index(at));
-                (format!("{used}();"), Some(used))
+                (call.replace(Mention::NAME, &used), Some(used))
             }
             (Mention::MethodCall, _) => (format!("x.{function}();"), None),
             (Mention::FieldRead, _) => (format!("let _ = x.{function};"), None),
