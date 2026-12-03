@@ -35,7 +35,7 @@ impl Mention<'_> {
     const fn follows_path(&self) -> bool {
         matches!(
             self.before,
-            [.., first, second] if first.is_joint_colon() && second.is_punct(':')
+            [.., joint, colon] if joint.is_joint_colon() && colon.is_punct(':')
         )
     }
 }
