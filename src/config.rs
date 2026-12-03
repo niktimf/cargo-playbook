@@ -17,36 +17,39 @@ use anyhow::{Context, Result};
 use cargo_playbook_checks::Limits;
 use serde::Deserialize;
 
-/// Limits a project or the command line sets; an unset one keeps the next
-/// source.
-#[derive(Debug, Clone, Copy, Default, Deserialize)]
+/// Limits the command line or a project sets; an unset one keeps the next
+/// source. The command line reads them as options, `Cargo.toml` as keys of
+/// the same names.
+#[derive(Debug, Clone, Copy, Default, Deserialize, clap::Args)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) struct Settings {
-    pub(crate) max_code_lines: Option<NonZeroUsize>,
-    pub(crate) max_visible_items: Option<NonZeroUsize>,
+    /// Most code lines in a file; overrides Cargo.toml.
+    #[arg(long, value_name = "LINES")]
+    max_code_lines: Option<NonZeroUsize>,
+    /// Most items a file makes visible outside it; overrides Cargo.toml.
+    #[arg(long, value_name = "ITEMS")]
+    max_visible_items: Option<NonZeroUsize>,
 }
 
 impl Settings {
     /// These settings, with the unset ones taken from `fallback`.
-    const fn or(self, fallback: Self) -> Self {
+    fn or(self, fallback: Self) -> Self {
+        let max_code_lines = self.max_code_lines.or(fallback.max_code_lines);
+        let max_visible_items =
+            self.max_visible_items.or(fallback.max_visible_items);
         Self {
-            max_code_lines: match self.max_code_lines {
-                Some(lines) => Some(lines),
-                None => fallback.max_code_lines,
-            },
-            max_visible_items: match self.max_visible_items {
-                Some(items) => Some(items),
-                None => fallback.max_visible_items,
-            },
+            max_code_lines,
+            max_visible_items,
         }
     }
 
     fn limits(self) -> Limits {
-        Limits::new(
-            self.max_code_lines.unwrap_or(Limits::DEFAULT.code_lines()),
-            self.max_visible_items
-                .unwrap_or(Limits::DEFAULT.visible_items()),
-        )
+        let code_lines =
+            self.max_code_lines.unwrap_or(Limits::DEFAULT.code_lines());
+        let visible_items = self
+            .max_visible_items
+            .unwrap_or(Limits::DEFAULT.visible_items());
+        Limits::new(code_lines, visible_items)
     }
 }
 

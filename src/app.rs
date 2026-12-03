@@ -26,7 +26,7 @@ fn execute(args: &Args) -> Result<Outcome> {
         report::write_rules(&mut stdout)?;
         return Ok(Outcome::Clean);
     }
-    let limits = config::limits(&args.root, args.settings())?;
+    let limits = config::limits(&args.root, args.settings)?;
     let files = sources::source_files(&args.root)?
         .into_iter()
         .map(|path| {
