@@ -73,6 +73,30 @@ struct Manifest {
 }
 
 impl Manifest {
+    /// The name of the manifest in the root of a workspace.
+    const FILE: &str = "Cargo.toml";
+
+    /// The manifest of the workspace at `root`.
+    fn read(root: &Path) -> Result<Self> {
+        let path = root.join(Self::FILE);
+        Self::from_file(&path)
+            .with_context(|| format!("reading {}", path.display()))
+    }
+
+    /// The manifest at `path`. Without a file there the manifest is empty,
+    /// and the limits come from the command line and the defaults.
+    fn from_file(path: &Path) -> Result<Self> {
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let manifest = toml::from_str(&text)?;
+        Ok(manifest)
+    }
+
     fn settings(self) -> Settings {
         let playbook = |section: Option<Section>| section?.metadata?.playbook;
         let package = playbook(self.package).unwrap_or_default();
@@ -83,17 +107,8 @@ impl Manifest {
 /// The limits for the workspace at `root`: the command line first, then
 /// its `Cargo.toml`, then the defaults.
 pub(crate) fn limits(root: &Path, command_line: Settings) -> Result<Limits> {
-    let path = root.join("Cargo.toml");
-    let manifest = match fs::read_to_string(&path) {
-        Ok(text) => toml::from_str(&text)
-            .with_context(|| format!("reading {}", path.display()))?,
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            Manifest::default()
-        }
-        Err(error) => {
-            return Err(error)
-                .with_context(|| format!("reading {}", path.display()));
-        }
-    };
-    Ok(command_line.or(manifest.settings()).limits())
+    let manifest = Manifest::read(root)?;
+    let settings = command_line.or(manifest.settings());
+    let limits = settings.limits();
+    Ok(limits)
 }
