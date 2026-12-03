@@ -6,6 +6,7 @@ mod limit_properties;
 mod rules;
 mod size;
 mod syntax;
+mod text_properties;
 
 use std::path::PathBuf;
 
