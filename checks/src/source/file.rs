@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use proc_macro2::TokenStream;
 use quote::ToTokens;
-use syn::{Attribute, Item};
+use syn::{Attribute, Ident, Item};
 
 use super::tokens::Token;
 
@@ -105,9 +105,8 @@ impl SourceFile {
     fn is_cfg_test(attribute: &Attribute) -> bool {
         attribute.path().is_ident(Self::CFG_ATTRIBUTE)
             && attribute
-                .meta
-                .require_list()
-                .is_ok_and(|list| list.tokens.to_string() == Self::TEST_OPTION)
+                .parse_args::<Ident>()
+                .is_ok_and(|option| option == Self::TEST_OPTION)
     }
 
     /// The top-level items above the test module.
