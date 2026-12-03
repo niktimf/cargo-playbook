@@ -22,11 +22,10 @@ struct JsonFinding<'a> {
 impl<'a> JsonFinding<'a> {
     /// `finding` of the file at `path`.
     fn new(path: String, finding: &'a Finding) -> Self {
-        let rule = finding.rule().into();
         Self {
             file: path,
             line: finding.line(),
-            rule,
+            rule: finding.rule().into(),
             message: finding.message(),
         }
     }
